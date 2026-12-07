@@ -1,8 +1,10 @@
 import { isCssColor } from "@csuite/canvas";
 import {
   presetNameError,
+  presetNameInput,
   valueIn,
   variableNameError,
+  variableNameInput,
   variableTree,
   type ProjectStore,
   type Preset,
@@ -33,14 +35,16 @@ import { useMemo, useRef, useState } from "react";
 import { useProjectState } from "../../project/useProject";
 import classes from "./VariablesPanel.module.css";
 
-/** Variabili del documento, con i valori del preset scelto. */
+/** Valore della scelta "Valori base" nel selettore: non è l'id di un preset (quelli sono UUID). */
+const BASE = "base";
+
+/** Variabili del documento, coi valori base o con quelli del preset scelto. */
 export function VariablesPanel({ store }: { store: ProjectStore }) {
   const { project } = useProjectState(store);
+  // `null`: si scrivono i valori base. Se il preset scelto sparisce (eliminato, o
+  // file aperto) si torna ai valori base.
   const [presetId, setPresetId] = useState<string | null>(null);
-  // Il preset scelto può sparire (eliminato, o file aperto): si torna al primo,
-  // se ce n'è uno.
-  const preset: Preset | undefined =
-    project.presets.find((t) => t.id === presetId) ?? project.presets[0];
+  const preset: Preset | undefined = project.presets.find((t) => t.id === presetId);
   const tree = useMemo(
     () => variableTree(project.variables),
     [project.variables],
@@ -99,19 +103,17 @@ export function VariablesPanel({ store }: { store: ProjectStore }) {
         preset={preset}
         onChange={setPresetId}
       />
-      <Button
-        size="xs"
-        variant="default"
-        leftSection={<IconPlus size={14} />}
-        onClick={() => setRenaming(store.addVariable())}
-      >
+      <Button size="xs" variant="default" leftSection={<IconPlus size={14} />} onClick={() => setPresetId(store.addPreset())}>
+        Nuovo preset
+      </Button>
+      <Button size="xs" variant="default" leftSection={<IconPlus size={14} />} onClick={() => setRenaming(store.addVariable())}>
         Nuova variabile
       </Button>
-      {!preset && (
-        <Text size="xs">
-          I valori delle variabili stanno nei preset: crea un preset dal menu ⋯ per scriverli.
-        </Text>
-      )}
+      <Text size="xs">
+        {preset
+          ? `Valori di ${preset.name}: valgono negli elementi a cui è assegnato. Vuoto = vale il valore base.`
+          : "Valori base: valgono dove nessun preset assegnato definisce la variabile."}
+      </Text>
       {tree.length ? (
         <div>{renderItems(tree)}</div>
       ) : (
@@ -132,8 +134,9 @@ function PresetBar({
 }: {
   store: ProjectStore;
   presets: Preset[];
+  /** `undefined`: i valori base. */
   preset: Preset | undefined;
-  onChange: (id: string) => void;
+  onChange: (id: string | null) => void;
 }) {
   const [renaming, setRenaming] = useState(false);
   const [draft, setDraft] = useState("");
@@ -158,7 +161,7 @@ function PresetBar({
           error={error}
           autoFocus
           onFocus={(event) => event.currentTarget.select()}
-          onChange={(event) => setDraft(event.currentTarget.value)}
+          onChange={(event) => setDraft(presetNameInput(event.currentTarget.value))}
           onBlur={commit}
           onKeyDown={(event) => {
             if (event.key === "Enter" && !error) event.currentTarget.blur();
@@ -172,13 +175,11 @@ function PresetBar({
         <Select
           size="xs"
           className={classes.presetSelect}
-          aria-label="Preset"
-          placeholder="Nessun preset"
+          aria-label="Valori"
           allowDeselect={false}
-          disabled={!preset}
-          data={presets.map((t) => ({ value: t.id, label: t.name }))}
-          value={preset?.id ?? null}
-          onChange={(id) => id && onChange(id)}
+          data={[{ value: BASE, label: "Valori base" }, ...presets.map((t) => ({ value: t.id, label: t.name }))]}
+          value={preset?.id ?? BASE}
+          onChange={(id) => id && onChange(id === BASE ? null : id)}
         />
       )}
       {/* Rinomina mette il fuoco nel campo: il menu non deve riprenderselo chiudendosi. */}
@@ -230,7 +231,7 @@ interface VariableRowProps {
   variable: Variable;
   /** Ultimo segmento del nome: il resto lo dicono i gruppi. */
   label: string;
-  /** Il preset di cui si scrivono i valori; senza preset i valori non si scrivono. */
+  /** Il preset di cui si scrivono i valori; `undefined` per i valori base. */
   preset: Preset | undefined;
   renaming: boolean;
   onRename: (renaming: boolean) => void;
@@ -248,7 +249,7 @@ function VariableRow({
   const error = renaming
     ? variableNameError(store.getState().project.variables, draft, variable.id)
     : null;
-  const value = preset ? valueIn(variable, preset.id) : "";
+  const value = valueIn(variable, preset?.id ?? null);
 
   const cancelled = useRef(false);
 
@@ -265,12 +266,12 @@ function VariableRow({
           size="xs"
           className={classes.rename}
           aria-label="Nome della variabile"
-          placeholder="gruppo/nome"
+          placeholder="gruppo/nome-variabile"
           value={draft}
           error={error}
           autoFocus
           onFocus={(event) => event.currentTarget.select()}
-          onChange={(event) => setDraft(event.currentTarget.value)}
+          onChange={(event) => setDraft(variableNameInput(event.currentTarget.value))}
           onBlur={() => {
             if (!cancelled.current && !error)
               store.renameVariable(variable.id, draft);
@@ -298,16 +299,16 @@ function VariableRow({
       {!renaming && (
         <TextInput
           size="xs"
-          aria-label={preset ? `Valore di ${variable.name} in ${preset.name}` : `Valore di ${variable.name}`}
-          placeholder={preset ? "Non definito" : "Nessun preset"}
-          disabled={!preset}
+          aria-label={preset ? `Valore di ${variable.name} in ${preset.name}` : `Valore base di ${variable.name}`}
+          // Nel preset, vuoto lascia il valore base: lo si mostra come suggerimento.
+          placeholder={preset ? variable.value || "Non definito" : "Nessun valore"}
           value={value}
           leftSection={
             isCssColor(value) ? (
               <ColorSwatch color={value.trim()} size={14} />
             ) : undefined
           }
-          onChange={(event) => preset && store.setVariableValue(variable.id, preset.id, event.currentTarget.value)}
+          onChange={(event) => store.setVariableValue(variable.id, preset?.id ?? null, event.currentTarget.value)}
         />
       )}
       <ActionIcon

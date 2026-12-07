@@ -1,6 +1,6 @@
-import { NODE_DEFAULTS, nextName, type LineNode, type Project, type SceneNode } from "@csuite/document";
+import { NODE_DEFAULTS, nextName, type LineNode, type Page, type SceneNode, type TextNode } from "@csuite/document";
 import { toLocal, toWorld, type Point } from "./geometry";
-import { measured } from "./text";
+import { fontSizeOf, measured } from "./text";
 
 export type Tool = "select" | "hand" | "rectangle" | "ellipse" | "line" | "text";
 export type CreationTool = Extract<Tool, "rectangle" | "ellipse" | "line" | "text">;
@@ -10,16 +10,33 @@ export const DEFAULT_SIZE = 100;
 const MIN_FONT_SIZE = 1;
 
 /** Nodo nuovo, a dimensione zero, con l'origine in `at`. */
-export function createNode(tool: CreationTool, at: Point, project: Project): SceneNode {
-  const base = { ...NODE_DEFAULTS, id: crypto.randomUUID(), name: nextName(project, tool), x: at.x, y: at.y, width: 0, height: 0 };
+export function createNode(tool: CreationTool, at: Point, page: Pick<Page, "nodes">): SceneNode {
+  const base = {
+    ...NODE_DEFAULTS,
+    id: crypto.randomUUID(),
+    name: nextName(page, tool),
+    x: at.x,
+    y: at.y,
+    width: 0,
+    height: 0,
+  };
   switch (tool) {
     case "rectangle":
     case "ellipse":
-      return { ...base, type: tool, fill: "#d9d9d9", stroke: null, strokeWidth: 1 };
+      return { ...base, type: tool, style: { background: "#d9d9d9" } };
     case "line":
-      return { ...base, type: "line", stroke: "#000000", strokeWidth: 1 };
+      return {
+        ...base,
+        type: "line",
+        style: { stroke: "#000000", "stroke-width": "1px" },
+      };
     case "text":
-      return measured({ ...base, type: "text", text: "", fontSize: 24, fill: "#000000" });
+      return measured({
+        ...base,
+        type: "text",
+        text: "",
+        style: { color: "#000000", "font-size": "24px" },
+      });
     default: {
       const exhaustive: never = tool;
       return exhaustive;
@@ -35,7 +52,10 @@ export function spanned(node: SceneNode, a: Point, b: Point, square = false): Sc
   if (node.type === "line") return lineThrough(node, a, b);
   if (square) {
     const side = Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y));
-    b = { x: a.x + signOf(b.x - a.x) * side, y: a.y + signOf(b.y - a.y) * side };
+    b = {
+      x: a.x + signOf(b.x - a.x) * side,
+      y: a.y + signOf(b.y - a.y) * side,
+    };
   }
   return {
     ...node,
@@ -80,26 +100,58 @@ export function resized(original: SceneNode, hx: -1 | 0 | 1, hy: -1 | 0 | 1, p: 
   if (hy < 0) top = local.y;
   if (hy > 0) bottom = local.y;
   if (keepRatio && original.width > 0 && original.height > 0) {
-    ({ left, top, right, bottom } = withRatio(original, hx, hy, { left, top, right, bottom }));
+    ({ left, top, right, bottom } = withRatio(original, hx, hy, {
+      left,
+      top,
+      right,
+      bottom,
+    }));
   }
-  const origin = toWorld(original, { x: Math.min(left, right), y: Math.min(top, bottom) });
+  const origin = toWorld(original, {
+    x: Math.min(left, right),
+    y: Math.min(top, bottom),
+  });
   const width = Math.abs(right - left);
   const height = Math.abs(bottom - top);
 
   if (original.type === "text") {
     const scale = hy !== 0 ? height / (original.height || 1) : width / (original.width || 1);
-    const fontSize = Math.max(MIN_FONT_SIZE, original.fontSize * scale);
-    return measured({ ...original, x: origin.x, y: origin.y, fontSize });
+    return measured({
+      ...original,
+      x: origin.x,
+      y: origin.y,
+      style: withFontSize(original, fontSizeOf(original) * scale),
+    });
   }
   return { ...original, x: origin.x, y: origin.y, width, height };
 }
 
-/** Ruota `original` attorno al suo centro dell'angolo fra `start` e `p`. */
-export function rotated(original: SceneNode, start: Point, p: Point): SceneNode {
+/** Il gruppo con `width`/`height` in px sugli assi toccati da una maniglia: ridimensionarlo a mano ne fissa la misura. */
+export function withFixedSize<T extends SceneNode>(node: T, hx: -1 | 0 | 1, hy: -1 | 0 | 1): T {
+  const style = { ...node.style };
+  if (hx !== 0) style.width = `${Math.round(node.width * 100) / 100}px`;
+  if (hy !== 0) style.height = `${Math.round(node.height * 100) / 100}px`;
+  return { ...node, style };
+}
+
+/** Lo stile del testo con `font-size` in px, mai sotto il minimo. */
+export function withFontSize(node: TextNode, fontSize: number): TextNode["style"] {
+  return {
+    ...node.style,
+    "font-size": `${Math.round(Math.max(MIN_FONT_SIZE, fontSize) * 100) / 100}px`,
+  };
+}
+
+/** Il passo della rotazione con Shift: 45°. */
+const ROTATION_SNAP = Math.PI / 4;
+
+/** Ruota `original` attorno al suo centro dell'angolo fra `start` e `p`; con `snap` l'angolo scatta ai multipli di 45°. */
+export function rotated(original: SceneNode, start: Point, p: Point, snap = false): SceneNode {
   const half = { x: original.width / 2, y: original.height / 2 };
   const center = toWorld(original, half);
   const delta = Math.atan2(p.y - center.y, p.x - center.x) - Math.atan2(start.y - center.y, start.x - center.x);
-  const rotation = original.rotation + delta;
+  const free = original.rotation + delta;
+  const rotation = snap ? Math.round(free / ROTATION_SNAP) * ROTATION_SNAP : free;
   const cos = Math.cos(rotation);
   const sin = Math.sin(rotation);
   return {

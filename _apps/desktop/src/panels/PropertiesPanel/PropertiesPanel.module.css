@@ -1,0 +1,33 @@
+/* Le card delle proprietà stanno vicine fra loro, staccate dalle sezioni. */
+.section {
+  min-width: 0;
+}
+
+/* Una cella che prende tutta la riga della griglia, come il colore sotto spessore e stile. */
+.full {
+  grid-column: 1 / -1;
+}
+
+/* Il campo che prende lo spazio accanto all'icona del collegamento. */
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Opzione di una scelta con icona: nome a sinistra, icona in fondo a destra. */
+.option {
+  flex: 1;
+}
+
+.optionLabel {
+  flex: 1;
+}
+
+/* "Aggiungi proprietà" resta in alto scorrendo, coperto dietro dal fondo del pannello. */
+.addProperty {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding-block: 4px;
+  background-color: var(--mantine-color-body);
+}

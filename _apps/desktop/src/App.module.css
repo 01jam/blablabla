@@ -1,0 +1,18 @@
+/* Il box del canvas: misure della cronologia, che spostano la toolbar quando si apre. */
+.stage {
+  /* La cronologia chiusa sta sotto il bordo, spostata in giù: senza ritaglio allungherebbe la pagina, che scorrerebbe. */
+  overflow: hidden;
+  overflow: clip;
+  --timeline-height: 56px;
+  --timeline-notch: 24px;
+  --timeline-offset: 0px;
+}
+
+.stage[data-timeline] {
+  --timeline-offset: var(--timeline-height);
+}
+
+/* La sezione dei livelli cresce, ma può restringersi: lo scorrimento è suo. */
+.layers {
+  min-height: 0;
+}

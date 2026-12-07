@@ -1,4 +1,4 @@
-import type { GroupNode, Project, SceneNode } from "./model";
+import type { GroupNode, SceneNode } from "./model";
 
 export interface Point {
   x: number;
@@ -55,7 +55,7 @@ export interface ResolvedNode {
 }
 
 /** Tutti i nodi in ordine di disegno (il gruppo prima dei suoi figli). */
-export function resolve(project: Pick<Project, "nodes">): ResolvedNode[] {
+export function resolve(page: { nodes: SceneNode[] }): ResolvedNode[] {
   const out: ResolvedNode[] = [];
   const visit = (nodes: SceneNode[], parent: GroupNode | null, parentTransform: Transform, depth: number, hidden: boolean, locked: boolean) => {
     for (const node of nodes) {
@@ -73,7 +73,7 @@ export function resolve(project: Pick<Project, "nodes">): ResolvedNode[] {
       if (node.type === "group") visit(node.children, node, transform, depth + 1, resolved.hidden, resolved.locked);
     }
   };
-  visit(project.nodes, null, IDENTITY, 0, false, false);
+  visit(page.nodes, null, IDENTITY, 0, false, false);
   return out;
 }
 
@@ -112,6 +112,12 @@ export function frameOf(nodes: SceneNode[], groupId: string | null): Transform {
   const ancestors = ancestorsOf(nodes, groupId) ?? [];
   const group = findNode(nodes, groupId);
   return [...ancestors, ...(group ? [group] : [])].reduce<Transform>((t, node) => compose(t, node), IDENTITY);
+}
+
+/** Copia del nodo con id nuovi, anche per tutto il suo contenuto. */
+export function cloneNode(node: SceneNode): SceneNode {
+  const copy = { ...node, id: crypto.randomUUID() };
+  return copy.type === "group" ? { ...copy, children: copy.children.map(cloneNode) } : copy;
 }
 
 /** Applica `fn` a ogni nodo, dal basso: i figli di un gruppo sono già trasformati. */

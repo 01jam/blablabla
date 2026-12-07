@@ -2,7 +2,7 @@
   overflow: hidden;
 }
 
-/* Barra da cui si trascina la finestra. Il corpo prende il resto dell'altezza. */
+/* Barra da cui si trascina la finestra. Il corpo prende l'altezza fra questa e il piede. */
 .header {
   height: 36px;
   padding-inline: var(--mantine-spacing-sm) var(--mantine-spacing-xs);
@@ -11,7 +11,7 @@
 }
 
 .body {
-  height: calc(100% - 36px);
+  height: calc(100% - 36px - 18px);
 }
 
 .content {
@@ -19,10 +19,20 @@
   padding-bottom: var(--mantine-spacing-xl);
 }
 
+/* Piede sottile, con lo stesso bordo della testa, che tiene la maniglia di ridimensionamento. */
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  height: 18px;
+  padding-inline: var(--mantine-spacing-xs);
+  border-top: 1px solid var(--mantine-color-default-border);
+}
+
 .resize {
-  position: absolute;
-  right: 2px;
-  bottom: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: 16px;
   height: 16px;
   cursor: nwse-resize;

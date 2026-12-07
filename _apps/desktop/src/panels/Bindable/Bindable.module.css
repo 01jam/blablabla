@@ -1,6 +1,5 @@
 /* Nera se la variabile dà un valore, arancione se c'è ma non ne dà uno usabile, rossa se non esiste. */
 .pill {
-  cursor: pointer;
   color: var(--mantine-color-white);
 }
 
@@ -15,4 +14,19 @@
 
 .pill[data-status="missing"] {
   background-color: var(--mantine-color-red-filled);
+}
+
+/* Le variabili che corrispondono, subito sotto il campo del nome. */
+.options {
+  margin-top: 4px;
+}
+
+/*
+ * Nella pill ci sono solo nomi minuscoli: in Inter il centro delle minuscole sta
+ * circa 1 px sotto il centro della riga, e il nome sembra più basso della ×. La
+ * riga del nome è alta come la pill (line-height = altezza): accorciandola di 2 px
+ * il nome sale di 1 px e il centro delle minuscole va in linea con la ×.
+ */
+.pillLabel {
+  line-height: calc(var(--pill-height) - 2px);
 }
