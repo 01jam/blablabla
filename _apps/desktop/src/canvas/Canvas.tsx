@@ -6,17 +6,14 @@ import classes from "./Canvas.module.css";
 type CanvasProps = {
   store: ProjectStore;
   tool: Tool;
-  onToolChange: (tool: Tool) => void;
 };
 
-export function Canvas({ store, tool, onToolChange }: CanvasProps) {
+export function Canvas({ store, tool }: CanvasProps) {
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<Editor | null>(null);
-  const toolChange = useRef(onToolChange);
-  toolChange.current = onToolChange;
 
   useEffect(() => {
-    const instance = new Editor(host.current!, store, { onToolChange: (next) => toolChange.current(next) });
+    const instance = new Editor(host.current!, store);
     editor.current = instance;
     void instance.init();
     return () => {

@@ -1,0 +1,30 @@
+.window {
+  overflow: hidden;
+}
+
+/* Barra da cui si trascina la finestra. Il corpo prende il resto dell'altezza. */
+.header {
+  height: 36px;
+  padding-inline: var(--mantine-spacing-sm) var(--mantine-spacing-xs);
+  border-bottom: 1px solid var(--mantine-color-default-border);
+  cursor: move;
+}
+
+.body {
+  height: calc(100% - 36px);
+}
+
+.content {
+  padding: var(--mantine-spacing-md);
+  padding-bottom: var(--mantine-spacing-xl);
+}
+
+.resize {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 16px;
+  height: 16px;
+  cursor: nwse-resize;
+  color: var(--mantine-color-dimmed);
+}

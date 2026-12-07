@@ -1,5 +1,6 @@
 import type { GroupNode, SceneNode } from "@csuite/document";
 import { Container, Graphics, Text } from "pixi.js";
+import { toPixiPaint } from "./paint";
 import { textStyle } from "./text";
 
 interface Item {
@@ -121,11 +122,12 @@ function draw(node: SceneNode, display: Graphics | Text | GroupDisplay): void {
     case "ellipse":
       if (node.type === "rectangle") g.rect(0, 0, node.width, node.height);
       else g.ellipse(node.width / 2, node.height / 2, node.width / 2, node.height / 2);
-      if (node.fill) g.fill(node.fill);
-      if (node.stroke) g.stroke({ width: node.strokeWidth, color: node.stroke });
+      fill(g, node.fill);
+      stroke(g, node.stroke, node.strokeWidth);
       break;
     case "line":
-      g.moveTo(0, 0).lineTo(node.width, 0).stroke({ width: node.strokeWidth, color: node.stroke });
+      g.moveTo(0, 0).lineTo(node.width, 0);
+      stroke(g, node.stroke, node.strokeWidth);
       break;
     case "text":
     case "group":
@@ -141,6 +143,17 @@ function drawGroup(node: GroupNode, g: Graphics): void {
   if (!node.fill && !node.stroke) return;
   const radius = Math.min(node.cornerRadius, node.width / 2, node.height / 2);
   g.roundRect(0, 0, node.width, node.height, Math.max(0, radius));
-  if (node.fill) g.fill(node.fill);
-  if (node.stroke) g.stroke({ width: node.strokeWidth, color: node.stroke });
+  fill(g, node.fill);
+  stroke(g, node.stroke, node.strokeWidth);
+}
+
+/** I colori sono testo CSS (anche da una variabile): Pixi riceve numero e alfa. */
+function fill(g: Graphics, css: string | null): void {
+  const paint = css ? toPixiPaint(css) : null;
+  if (paint) g.fill(paint);
+}
+
+function stroke(g: Graphics, css: string | null, width: number): void {
+  const paint = css ? toPixiPaint(css) : null;
+  if (paint) g.stroke({ width, ...paint });
 }

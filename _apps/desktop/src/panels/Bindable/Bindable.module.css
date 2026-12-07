@@ -1,0 +1,18 @@
+/* Nera se la variabile dà un valore, arancione se c'è ma non ne dà uno usabile, rossa se non esiste. */
+.pill {
+  cursor: pointer;
+  color: var(--mantine-color-white);
+}
+
+.pill[data-status="ok"] {
+  background-color: var(--mantine-color-black);
+}
+
+.pill[data-status="unassigned"],
+.pill[data-status="invalid"] {
+  background-color: var(--mantine-color-orange-filled);
+}
+
+.pill[data-status="missing"] {
+  background-color: var(--mantine-color-red-filled);
+}

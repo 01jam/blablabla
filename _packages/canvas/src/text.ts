@@ -1,3 +1,4 @@
+import { toPixiPaint } from "./paint";
 import type { TextNode } from "@csuite/document";
 import "@fontsource-variable/inter";
 import { CanvasTextMetrics, TextStyle } from "pixi.js";
@@ -11,7 +12,7 @@ export function loadFont(): Promise<unknown> {
 }
 
 export function textStyle(node: Pick<TextNode, "fontSize" | "fill">): TextStyle {
-  return new TextStyle({ fontFamily: FONT_FAMILY, fontSize: node.fontSize, fill: node.fill });
+  return new TextStyle({ fontFamily: FONT_FAMILY, fontSize: node.fontSize, fill: toPixiPaint(node.fill) ?? 0x000000 });
 }
 
 /** Il nodo con `width` e `height` allineati al testo renderizzato. */

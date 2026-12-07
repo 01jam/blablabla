@@ -1,4 +1,4 @@
-import type { Tool } from "@csuite/canvas";
+import { isCssColor, type Tool } from "@csuite/canvas";
 import { ProjectStore } from "@csuite/document";
 import { AppShell, Box } from "@mantine/core";
 import { useHotkeys } from "@mantine/hooks";
@@ -6,21 +6,25 @@ import { useState } from "react";
 import { Canvas } from "./canvas/Canvas";
 import { PressedKeys } from "./canvas/PressedKeys";
 import { LayersPanel } from "./panels/LayersPanel";
-import { PropertiesPanel } from "./panels/PropertiesPanel";
+import { Inspector } from "./panels/Inspector/Inspector";
+import { PanelWindow } from "./panels/Inspector/PanelWindow";
+import { PANELS, usePanels } from "./panels/Inspector/panels";
 import { openProject, saveProject } from "./project/files";
 import { TitleBar } from "./titlebar/TitleBar";
 import { Toolbar } from "./toolbar/Toolbar";
 
 function App() {
-  const [store] = useState(() => new ProjectStore());
+  const [store] = useState(() => new ProjectStore({ isColor: isCssColor }));
   const [tool, setTool] = useState<Tool>("select");
+  const panels = usePanels();
 
   const removeSelection = () => store.remove(store.getState().selection);
   // Senza modificatori: non mentre si scrive in un campo.
   useHotkeys([
     ["Delete", removeSelection],
     ["Backspace", removeSelection],
-    ["Escape", () => store.select([])],
+    // Dopo aver disegnato si resta sullo strumento: Esc torna alla selezione, poi deseleziona.
+    ["Escape", () => (tool === "select" ? store.select([]) : setTool("select"))],
   ]);
   // Con modificatori: anche dentro i campi.
   useHotkeys(
@@ -46,7 +50,8 @@ function App() {
     <AppShell
       header={{ height: 44 }}
       navbar={{ width: 240, breakpoint: 0 }}
-      aside={{ width: 280, breakpoint: 0 }}
+      // Senza pannelli agganciati la colonna destra sparisce.
+      aside={{ width: 300, breakpoint: 0, collapsed: { desktop: !panels.docked.length, mobile: !panels.docked.length } }}
       padding={0}
     >
       <AppShell.Header>
@@ -55,17 +60,22 @@ function App() {
       <AppShell.Navbar p="xs">
         <LayersPanel store={store} />
       </AppShell.Navbar>
-      <AppShell.Aside p="md">
-        <PropertiesPanel store={store} />
+      <AppShell.Aside>
+        {panels.docked.length > 0 && (
+          <Inspector store={store} panels={panels.docked} active={panels.active} onActiveChange={panels.setActive} onDetach={panels.detach} />
+        )}
       </AppShell.Aside>
       <AppShell.Main h="100dvh">
         {/* Main ha il padding delle colonne laterali: il canvas sta nel box interno. */}
         <Box pos="relative" h="100%">
-          <Canvas store={store} tool={tool} onToolChange={setTool} />
+          <Canvas store={store} tool={tool} />
           <Toolbar value={tool} onChange={setTool} />
           <PressedKeys />
         </Box>
       </AppShell.Main>
+      {panels.floating.map((panel) => (
+        <PanelWindow key={panel.id} store={store} panel={panel} index={PANELS.indexOf(panel)} onAttach={() => panels.attach(panel.id)} />
+      ))}
     </AppShell>
   );
 }

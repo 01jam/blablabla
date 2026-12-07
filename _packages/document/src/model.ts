@@ -1,3 +1,5 @@
+import type { Bindings } from "./bindings";
+
 /** Colore `#rrggbb`. */
 export type Paint = string;
 
@@ -26,6 +28,13 @@ interface NodeBase {
   grow: number;
   /** `align-self` dentro un gruppo flex; ignorato altrove. */
   alignSelf: AlignSelf;
+  /**
+   * Id dei preset assegnati, in ordine di cascata: come nel CSS, a parità di
+   * variabile vince l'ultimo. Valgono anche per i discendenti.
+   */
+  presets: string[];
+  /** Campi collegati a una variabile: il loro valore viene dalla variabile. */
+  bindings: Bindings;
 }
 
 export interface ShapeNode extends NodeBase {
@@ -90,15 +99,38 @@ export interface GroupNode extends NodeBase {
 export type SceneNode = ShapeNode | LineNode | TextNode | GroupNode;
 export type NodeType = SceneNode["type"];
 
-/** I nodi sono in ordine di disegno: il primo sta sotto, l'ultimo sopra. */
-export interface Project {
-  nodes: SceneNode[];
+/**
+ * Un insieme di valori per le variabili. Non serve che li definisca tutti: un
+ * elemento potrà averne più d'uno, e un preset definisce solo ciò che cambia.
+ */
+export interface Preset {
+  id: string;
+  name: string;
 }
 
-export const emptyProject = (): Project => ({ nodes: [] });
+/**
+ * Variabile senza tipo: il valore è testo, e lo interpreta il campo che la usa.
+ * Gli slash nel nome la mettono in gruppi (`colori/primario`).
+ */
+export interface Variable {
+  id: string;
+  name: string;
+  /** Per id del preset; un preset senza voce non definisce la variabile. */
+  values: Record<string, string>;
+}
+
+export interface Project {
+  /** In ordine di disegno: il primo sta sotto, l'ultimo sopra. */
+  nodes: SceneNode[];
+  /** Nessuno vale da solo: un preset agisce solo dove è assegnato. */
+  presets: Preset[];
+  variables: Variable[];
+}
+
+export const emptyProject = (): Project => ({ nodes: [], presets: [], variables: [] });
 
 /** Campi comuni con il loro valore per un nodo nuovo. */
-export const NODE_DEFAULTS = { rotation: 0, visible: true, locked: false, grow: 0, alignSelf: "auto" } satisfies Partial<NodeBase>;
+export const NODE_DEFAULTS = { rotation: 0, visible: true, locked: false, grow: 0, alignSelf: "auto", presets: [] as string[], bindings: {} as Bindings } satisfies Partial<NodeBase>;
 
 export const defaultLayout = (): GroupLayout => ({
   mode: "free",

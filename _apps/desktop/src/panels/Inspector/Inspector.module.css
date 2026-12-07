@@ -1,0 +1,12 @@
+/* I tab restano in cima mentre la colonna scorre. */
+.list {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: var(--mantine-spacing-xs) var(--mantine-spacing-xs) 0;
+  background-color: var(--mantine-color-body);
+}
+
+.panel {
+  padding: var(--mantine-spacing-md);
+}
