@@ -28,9 +28,10 @@ pratica arriva da fuori, si estrae e si scrive qui.
 
 | Operazione                                    | Regole                              | Stato dell'arte                     |
 | --------------------------------------------- | ----------------------------------- | ----------------------------------- |
-| creare o modificare l'app desktop Tauri (`_apps/desktop`) | —                                   | —                                   |
+| creare o modificare l'app desktop Tauri (`_apps/desktop`) | —                                   | [`+docs/app-desktop.md`](+docs/app-desktop.md) |
 | aggiungere una env                            | skill `hund-stack:env-and-database` | —                                   |
 | scrivere o modificare codice TypeScript       | skill `hund-stack:code-style`       | —                                   |
+| capire struttura, workspace e comandi         | —                                   | [`+docs/architettura.md`](+docs/architettura.md) |
 | iniziare, riprendere o chiudere un lavoro   | ↓ sezione ciclo di vita             | [`+work/README.md`](+work/README.md) |
 
 Una cella resta `—` finché il file non esiste: **mai link a pagine non ancora

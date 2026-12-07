@@ -33,4 +33,5 @@ copia-incolla, che divergerebbe in silenzio.
 
 | Pagina | Sottosistema | Ultimo consolidamento |
 | ------ | ------------ | --------------------- |
-|        |              |                       |
+| [architettura.md](architettura.md) | monorepo, workspace, comandi di root, persistenza | 2026-12-07 |
+| [app-desktop.md](app-desktop.md) | app Tauri: config, script, layout, toolbar | 2026-12-07 |
