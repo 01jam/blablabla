@@ -37,8 +37,11 @@ fallire `dev`.
 
 ## Persistenza
 
-Nessun backend. Ogni progetto è un file binario locale `.csuite`, aperto e salvato
-dall'app con i dialog di sistema — formato in [documento.md](documento.md).
+Nessun backend. Ogni progetto è un file binario locale `.csuite`, con la sua
+cronologia, aperto e salvato dall'app con i dialog di sistema — formato in
+[documento.md](documento.md). In più l'app tiene la sessione di lavoro (il
+progetto aperto, anche mai salvato) nella sua cartella dati — vedi
+[app-desktop.md](app-desktop.md#sessione).
 
 ## Build macOS
 
