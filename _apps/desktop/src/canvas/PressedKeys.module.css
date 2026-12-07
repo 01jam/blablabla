@@ -1,0 +1,7 @@
+.root {
+  position: absolute;
+  left: var(--mantine-spacing-lg);
+  bottom: var(--mantine-spacing-lg);
+  z-index: 1;
+  pointer-events: none;
+}

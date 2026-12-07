@@ -1,7 +1,8 @@
 import { ActionIcon, FloatingIndicator, Paper, Tooltip } from "@mantine/core";
 import { useState } from "react";
 import classes from "./Toolbar.module.css";
-import { TOOLS, type Tool } from "./tools";
+import type { Tool } from "@csuite/canvas";
+import { TOOLS } from "./tools";
 
 type ToolbarProps = {
   value: Tool;

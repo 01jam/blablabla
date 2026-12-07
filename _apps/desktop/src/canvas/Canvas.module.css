@@ -1,0 +1,9 @@
+.host {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.host canvas {
+  display: block;
+}

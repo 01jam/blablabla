@@ -29,6 +29,7 @@ pratica arriva da fuori, si estrae e si scrive qui.
 | Operazione                                    | Regole                              | Stato dell'arte                     |
 | --------------------------------------------- | ----------------------------------- | ----------------------------------- |
 | creare o modificare l'app desktop Tauri (`_apps/desktop`) | —                                   | [`+docs/app-desktop.md`](+docs/app-desktop.md) |
+| toccare il canvas Pixi (`_packages/canvas`) o il modello e il formato file (`_packages/document`) | — | — |
 | aggiungere una env                            | skill `hund-stack:env-and-database` | —                                   |
 | scrivere o modificare codice TypeScript       | skill `hund-stack:code-style`       | —                                   |
 | capire struttura, workspace e comandi         | —                                   | [`+docs/architettura.md`](+docs/architettura.md) |
