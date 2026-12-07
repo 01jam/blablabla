@@ -1,0 +1,23 @@
+.card {
+  position: absolute;
+  bottom: var(--mantine-spacing-lg);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1;
+}
+
+.tools {
+  position: relative;
+  display: flex;
+  gap: 4px;
+}
+
+.tool {
+  position: relative;
+  z-index: 1;
+}
+
+.indicator {
+  background-color: var(--mantine-primary-color-light);
+  border-radius: var(--mantine-radius-md);
+}
