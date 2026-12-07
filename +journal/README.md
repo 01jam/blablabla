@@ -44,3 +44,4 @@ scritta una riga di codice.
 | Voce | Lavoro | Esito |
 | ---- | ------- | ----- |
 | [2026-12-07_094450_bootstrap.md](2026-12-07_094450_bootstrap.md) | bootstrap di csuite | chiuso: monorepo, app Tauri + Mantine, toolbar |
+| [2026-12-07_100343_canvas.md](2026-12-07_100343_canvas.md) | canvas e file dei progetti | chiuso: Pixi in package, forme, testo, trasformazioni, `.csuite` |
