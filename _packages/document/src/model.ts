@@ -1,9 +1,15 @@
 /** Colore `#rrggbb`. */
 export type Paint = string;
 
+export type Align = "start" | "center" | "end" | "stretch";
+export type AlignSelf = "auto" | Align;
+export type Justify = "start" | "center" | "end" | "space-between";
+export type Sizing = "hug" | "fixed";
+
 /**
  * Ogni nodo vive in un box locale `[0, width] × [0, height]`, posizionato con
  * l'origine in `(x, y)` e ruotato di `rotation` radianti attorno all'origine.
+ * `x`, `y` e `rotation` sono relativi al gruppo che lo contiene.
  */
 interface NodeBase {
   id: string;
@@ -13,6 +19,13 @@ interface NodeBase {
   width: number;
   height: number;
   rotation: number;
+  visible: boolean;
+  /** Un nodo bloccato non si prende dal canvas, solo dai livelli. */
+  locked: boolean;
+  /** `flex-grow` dentro un gruppo flex; ignorato altrove. */
+  grow: number;
+  /** `align-self` dentro un gruppo flex; ignorato altrove. */
+  alignSelf: AlignSelf;
 }
 
 export interface ShapeNode extends NodeBase {
@@ -37,7 +50,44 @@ export interface TextNode extends NodeBase {
   fill: Paint;
 }
 
-export type SceneNode = ShapeNode | LineNode | TextNode;
+export interface Padding {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
+/**
+ * `free`: i figli stanno dove sono. `flex`: i figli si dispongono come in un
+ * contenitore CSS flexbox. I parametri flex restano anche in modalità `free`.
+ */
+export interface GroupLayout {
+  mode: "free" | "flex";
+  direction: "row" | "column";
+  wrap: boolean;
+  /** Spazio fra i figli lungo la direzione. */
+  gap: number;
+  /** Spazio fra le righe quando i figli vanno a capo. */
+  rowGap: number;
+  padding: Padding;
+  justify: Justify;
+  align: Align;
+}
+
+export interface GroupNode extends NodeBase {
+  type: "group";
+  /** In ordine di disegno, come `Project.nodes`. */
+  children: SceneNode[];
+  layout: GroupLayout;
+  /** Per asse: `hug` segue il contenuto, `fixed` tiene `width`/`height`. */
+  sizing: { width: Sizing; height: Sizing };
+  fill: Paint | null;
+  stroke: Paint | null;
+  strokeWidth: number;
+  cornerRadius: number;
+}
+
+export type SceneNode = ShapeNode | LineNode | TextNode | GroupNode;
 export type NodeType = SceneNode["type"];
 
 /** I nodi sono in ordine di disegno: il primo sta sotto, l'ultimo sopra. */
@@ -47,15 +97,36 @@ export interface Project {
 
 export const emptyProject = (): Project => ({ nodes: [] });
 
+/** Campi comuni con il loro valore per un nodo nuovo. */
+export const NODE_DEFAULTS = { rotation: 0, visible: true, locked: false, grow: 0, alignSelf: "auto" } satisfies Partial<NodeBase>;
+
+export const defaultLayout = (): GroupLayout => ({
+  mode: "free",
+  direction: "row",
+  wrap: false,
+  gap: 0,
+  rowGap: 0,
+  padding: { top: 0, right: 0, bottom: 0, left: 0 },
+  justify: "start",
+  align: "start",
+});
+
 const NAMES: Record<NodeType, string> = {
   rectangle: "Rettangolo",
   ellipse: "Ellisse",
   line: "Linea",
   text: "Testo",
+  group: "Gruppo",
 };
 
-/** Nome del prossimo nodo di quel tipo: "Rettangolo 3" se ce ne sono già due. */
+/** Nome del prossimo nodo di quel tipo nel progetto: "Rettangolo 3" se ce ne sono già due. */
 export function nextName(project: Project, type: NodeType): string {
-  const count = project.nodes.filter((node) => node.type === type).length;
+  let count = 0;
+  const visit = (nodes: SceneNode[]) =>
+    nodes.forEach((node) => {
+      if (node.type === type) count++;
+      if (node.type === "group") visit(node.children);
+    });
+  visit(project.nodes);
   return `${NAMES[type]} ${count + 1}`;
 }

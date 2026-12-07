@@ -18,6 +18,10 @@
 }
 
 .indicator {
-  background-color: var(--mantine-primary-color-light);
+  background-color: var(--mantine-primary-color-filled);
   border-radius: var(--mantine-radius-md);
+}
+
+.tool[data-active] {
+  color: var(--mantine-primary-color-contrast);
 }

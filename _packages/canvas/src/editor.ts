@@ -1,7 +1,7 @@
-import type { LineNode, ProjectStore, SceneNode, TextNode } from "@csuite/document";
+import { ancestorsOf, relativeTo, resolve, type GroupNode, type ProjectStore, type ResolvedNode, type SceneNode, type Transform } from "@csuite/document";
 import { Application, Container } from "pixi.js";
 import { Camera } from "./camera";
-import { boundsOf, corners, intersects, rectFromPoints, toWorld, topmostAt, type Point, type Rect } from "./geometry";
+import { boundsOf, corners, hitTest, intersects, rectFromPoints, toLocal, toWorld, type Point, type Rect } from "./geometry";
 import { cursorFor, handleAt } from "./handles";
 import { Overlay } from "./overlay";
 import { Scene } from "./scene";
@@ -19,11 +19,12 @@ type Gesture =
   | { kind: "none" }
   | { kind: "pan"; last: Point }
   | { kind: "create"; id: string; start: Point; startScreen: Point; dragged: boolean }
-  | { kind: "move"; start: Point; originals: SceneNode[] }
+  | { kind: "move"; start: Point; originals: ResolvedNode[] }
+  | { kind: "reorder"; id: string; parent: GroupNode }
   | { kind: "marquee"; start: Point; base: string[] }
-  | { kind: "resize"; original: SceneNode; hx: -1 | 0 | 1; hy: -1 | 0 | 1 }
-  | { kind: "rotate"; original: SceneNode; start: Point }
-  | { kind: "endpoint"; original: LineNode; end: "start" | "end" };
+  | { kind: "resize"; original: ResolvedNode; hx: -1 | 0 | 1; hy: -1 | 0 | 1 }
+  | { kind: "rotate"; original: ResolvedNode; start: Point }
+  | { kind: "endpoint"; original: ResolvedNode; end: "start" | "end" };
 
 export interface EditorOptions {
   /** L'editor torna da solo allo strumento di selezione dopo aver creato un nodo. */
@@ -50,6 +51,7 @@ export class Editor {
   private ready = false;
   private destroyed = false;
   private disposers: (() => void)[] = [];
+  private cache: { nodes: SceneNode[]; resolved: ResolvedNode[] } | null = null;
 
   constructor(
     private host: HTMLElement,
@@ -116,18 +118,61 @@ export class Editor {
 
   private render(): void {
     if (!this.ready) return;
-    const { project, selection } = this.store.getState();
+    const { project, selection, hovered } = this.store.getState();
     const { zoom } = this.camera;
+    const resolved = this.resolved();
     this.scene.sync(project.nodes);
     this.scene.setTextResolution((window.devicePixelRatio || 1) * Math.min(Math.max(zoom, 1), MAX_TEXT_RESOLUTION));
     this.world.position.set(-this.camera.x * zoom, -this.camera.y * zoom);
     this.world.scale.set(zoom);
     this.overlay.draw(this.camera, {
-      selected: project.nodes.filter((node) => selection.includes(node.id)),
-      hovered: project.nodes.find((node) => node.id === this.hovered) ?? null,
+      selected: resolved.filter((r) => selection.includes(r.node.id)).map((r) => r.world),
+      hovered: resolved.find((r) => r.node.id === (this.hovered ?? hovered) && !r.hidden)?.world ?? null,
       marquee: this.marquee,
     });
     if (this.textEditor) this.placeTextEditor();
+  }
+
+  /** I nodi con le coordinate del mondo, ricalcolati solo quando il progetto cambia. */
+  private resolved(): ResolvedNode[] {
+    const { nodes } = this.store.getState().project;
+    if (this.cache?.nodes !== nodes) this.cache = { nodes, resolved: resolve({ nodes }) };
+    return this.cache.resolved;
+  }
+
+  private resolvedOf(id: string): ResolvedNode | undefined {
+    return this.resolved().find((r) => r.node.id === id);
+  }
+
+  /** Riporta nodi espressi nel mondo nelle coordinate del loro gruppo e li salva. */
+  private commit(entries: { world: SceneNode; parentTransform: Transform }[]): void {
+    this.store.replace(entries.map(({ world, parentTransform }) => ({ ...world, ...relativeTo(parentTransform, world) })));
+  }
+
+  /** Il nodo più in alto sotto il punto, fra quelli visibili e non bloccati. */
+  private hitAt(world: Point): ResolvedNode | undefined {
+    const resolved = this.resolved();
+    const tolerance = HIT_TOLERANCE / this.camera.zoom;
+    for (let i = resolved.length - 1; i >= 0; i--) {
+      const r = resolved[i];
+      if (!r.hidden && !r.locked && hitTest(r.world, world, tolerance)) return r;
+    }
+    return undefined;
+  }
+
+  /**
+   * Cosa seleziona un click sul nodo `hit`: il suo antenato di livello più alto,
+   * a meno di essere già dentro un gruppo (perché vi è selezionato qualcosa): lì
+   * si selezionano i figli. Con `deep` il nodo stesso.
+   */
+  private targetOf(hit: ResolvedNode, deep: boolean): string {
+    if (deep) return hit.node.id;
+    const { nodes } = this.store.getState().project;
+    const chain = [...(ancestorsOf(nodes, hit.node.id) ?? []).map((a) => a.id), hit.node.id];
+    const entered = new Set(this.store.getState().selection.flatMap((id) => (ancestorsOf(nodes, id) ?? []).map((a) => a.id)));
+    let depth = 0;
+    while (depth < chain.length - 1 && entered.has(chain[depth])) depth++;
+    return chain[depth];
   }
 
   // --- puntatore -----------------------------------------------------------
@@ -169,7 +214,7 @@ export class Editor {
         return;
       }
       case "select":
-        this.selectDown(screen, world, event.shiftKey);
+        this.selectDown(screen, world, event.shiftKey, event.ctrlKey || event.metaKey);
         return;
       case "hand":
         return;
@@ -180,10 +225,10 @@ export class Editor {
     }
   };
 
-  private selectDown(screen: Point, world: Point, shift: boolean): void {
-    const { project, selection } = this.store.getState();
-    const single = selection.length === 1 ? this.store.getNode(selection[0]) : undefined;
-    const handle = single ? handleAt(single, this.camera, screen) : null;
+  private selectDown(screen: Point, world: Point, shift: boolean, deep: boolean): void {
+    const { selection } = this.store.getState();
+    const single = selection.length === 1 ? this.resolvedOf(selection[0]) : undefined;
+    const handle = single && !single.locked ? handleAt(single.world, this.camera, screen) : null;
     if (single && handle) {
       switch (handle.kind) {
         case "resize":
@@ -193,7 +238,7 @@ export class Editor {
           this.gesture = { kind: "rotate", original: single, start: world };
           return;
         case "endpoint":
-          if (single.type === "line") this.gesture = { kind: "endpoint", original: single, end: handle.end };
+          this.gesture = { kind: "endpoint", original: single, end: handle.end };
           return;
         default: {
           const exhaustive: never = handle;
@@ -202,13 +247,19 @@ export class Editor {
       }
     }
 
-    const hit = topmostAt(project.nodes, world, HIT_TOLERANCE / this.camera.zoom);
+    const hit = this.hitAt(world);
     if (hit) {
+      const id = this.targetOf(hit, deep);
       let next = selection;
-      if (shift) next = selection.includes(hit.id) ? selection.filter((id) => id !== hit.id) : [...selection, hit.id];
-      else if (!selection.includes(hit.id)) next = [hit.id];
+      if (shift) next = selection.includes(id) ? selection.filter((other) => other !== id) : [...selection, id];
+      else if (!selection.includes(id)) next = [id];
       this.store.select(next);
-      this.gesture = { kind: "move", start: world, originals: project.nodes.filter((node) => next.includes(node.id)) };
+      const moving = this.resolved().filter((r) => next.includes(r.node.id) && !r.locked);
+      // Dentro un gruppo flex la posizione la decide il layout: trascinare riordina.
+      const flexParent = moving.length === 1 && moving[0].parent?.layout.mode === "flex" ? moving[0].parent : null;
+      this.gesture = flexParent
+        ? { kind: "reorder", id: moving[0].node.id, parent: flexParent }
+        : { kind: "move", start: world, originals: moving.filter((r) => r.parent?.layout.mode !== "flex") };
       return;
     }
     const base = shift ? selection : [];
@@ -244,31 +295,45 @@ export class Editor {
       case "move": {
         const dx = world.x - gesture.start.x;
         const dy = world.y - gesture.start.y;
-        this.store.replace(gesture.originals.map((node) => moved(node, dx, dy)));
+        this.commit(gesture.originals.map((r) => ({ world: moved(r.world, dx, dy), parentTransform: r.parentTransform })));
         return;
       }
+      case "reorder":
+        this.reorder(gesture.id, gesture.parent, world);
+        return;
       case "marquee": {
         this.marquee = rectFromPoints(gesture.start, world);
         const marquee = this.marquee;
-        const inside = this.store
-          .getState()
-          .project.nodes.filter((node) => intersects(boundsOf(corners(node)), marquee))
-          .map((node) => node.id);
+        // Il rettangolo prende i nodi di primo livello, come un click.
+        const inside = this.resolved()
+          .filter((r) => r.depth === 0 && !r.hidden && !r.locked && intersects(boundsOf(corners(r.world)), marquee))
+          .map((r) => r.node.id);
         this.store.select([...new Set([...gesture.base, ...inside])]);
         return;
       }
-      case "resize":
-        this.store.replace([resized(gesture.original, gesture.hx, gesture.hy, world, shift)]);
+      case "resize": {
+        const { original, hx, hy } = gesture;
+        let next = resized(original.world, hx, hy, world, shift);
+        // Ridimensionare un gruppo a mano fissa la dimensione sugli assi toccati.
+        if (next.type === "group") {
+          next = {
+            ...next,
+            sizing: { width: hx !== 0 ? "fixed" : next.sizing.width, height: hy !== 0 ? "fixed" : next.sizing.height },
+          };
+        }
+        this.commit([{ world: next, parentTransform: original.parentTransform }]);
         return;
+      }
       case "rotate":
-        this.store.replace([rotated(gesture.original, gesture.start, world)]);
+        this.commit([{ world: rotated(gesture.original.world, gesture.start, world), parentTransform: gesture.original.parentTransform }]);
         return;
       case "endpoint": {
-        const { original } = gesture;
-        const start = { x: original.x, y: original.y };
-        const end = toWorld(original, { x: original.width, y: 0 });
-        const line = gesture.end === "start" ? lineThrough(original, world, end) : lineThrough(original, start, world);
-        this.store.replace([line]);
+        const { world: line, parentTransform } = gesture.original;
+        if (line.type !== "line") return;
+        const start = { x: line.x, y: line.y };
+        const end = toWorld(line, { x: line.width, y: 0 });
+        const next = gesture.end === "start" ? lineThrough(line, world, end) : lineThrough(line, start, world);
+        this.commit([{ world: next, parentTransform }]);
         return;
       }
       default: {
@@ -300,8 +365,8 @@ export class Editor {
 
   private hover(screen: Point, world: Point): void {
     if (this.tool !== "select") return;
-    const { project } = this.store.getState();
-    this.setHovered(topmostAt(project.nodes, world, HIT_TOLERANCE / this.camera.zoom)?.id ?? null);
+    const hit = this.hitAt(world);
+    this.setHovered(hit ? this.targetOf(hit, false) : null);
     this.updateCursor(screen);
   }
 
@@ -320,17 +385,41 @@ export class Editor {
       canvas.style.cursor = "crosshair";
     } else {
       const { selection } = this.store.getState();
-      const single = selection.length === 1 ? this.store.getNode(selection[0]) : undefined;
-      canvas.style.cursor = cursorFor(single && screen ? handleAt(single, this.camera, screen) : null);
+      const single = selection.length === 1 ? this.resolvedOf(selection[0]) : undefined;
+      canvas.style.cursor = cursorFor(single && !single.locked && screen ? handleAt(single.world, this.camera, screen) : null);
     }
   }
 
   private onDoubleClick = (event: MouseEvent): void => {
     if (this.tool !== "select") return;
-    const world = this.camera.toWorld(this.screenPoint(event));
-    const hit = topmostAt(this.store.getState().project.nodes, world, HIT_TOLERANCE / this.camera.zoom);
-    if (hit?.type === "text") this.startTextEdit(hit.id);
+    const hit = this.hitAt(this.camera.toWorld(this.screenPoint(event)));
+    if (!hit) return;
+    // Il doppio click scende di un livello verso il nodo sotto il puntatore; sul
+    // nodo stesso, se è un testo, apre la modifica.
+    const { nodes } = this.store.getState().project;
+    const chain = [...(ancestorsOf(nodes, hit.node.id) ?? []).map((a) => a.id), hit.node.id];
+    const { selection } = this.store.getState();
+    const depth = chain.findLastIndex((id) => selection.includes(id));
+    if (depth === chain.length - 1) {
+      if (hit.node.type === "text") this.startTextEdit(hit.node.id);
+    } else {
+      this.store.select([chain[depth + 1]]);
+    }
   };
+
+  /** Sposta `id` fra i figli del gruppo flex secondo la posizione del puntatore lungo la direzione. */
+  private reorder(id: string, parent: GroupNode, world: Point): void {
+    const frame = this.resolvedOf(parent.id)?.world;
+    if (!frame || frame.type !== "group") return;
+    const row = frame.layout.direction === "row";
+    const local = toLocal(frame, world);
+    const pointer = row ? local.x : local.y;
+    const current = frame.children.findIndex((child) => child.id === id);
+    const others = frame.children.filter((child) => child.id !== id);
+    const target = others.filter((child) => (row ? child.x + child.width / 2 : child.y + child.height / 2) < pointer).length;
+    if (target === current) return;
+    this.store.move([id], parent.id, target >= current ? target + 1 : target);
+  }
 
   // --- rotella e tastiera ------------------------------------------------------
 
@@ -421,8 +510,8 @@ export class Editor {
 
   private placeTextEditor(): void {
     if (!this.textEditor) return;
-    const node = this.store.getNode(this.textEditor.id) as TextNode | undefined;
-    if (!node) return;
+    const node = this.resolvedOf(this.textEditor.id)?.world;
+    if (node?.type !== "text") return;
     const { zoom } = this.camera;
     const origin = this.camera.toScreen({ x: node.x, y: node.y });
     const lines = node.text.split("\n").length;

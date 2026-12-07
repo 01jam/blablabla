@@ -1,4 +1,4 @@
-import { nextName, type LineNode, type Project, type SceneNode } from "@csuite/document";
+import { NODE_DEFAULTS, nextName, type LineNode, type Project, type SceneNode } from "@csuite/document";
 import { toLocal, toWorld, type Point } from "./geometry";
 import { measured } from "./text";
 
@@ -11,7 +11,7 @@ const MIN_FONT_SIZE = 1;
 
 /** Nodo nuovo, a dimensione zero, con l'origine in `at`. */
 export function createNode(tool: CreationTool, at: Point, project: Project): SceneNode {
-  const base = { id: crypto.randomUUID(), name: nextName(project, tool), x: at.x, y: at.y, width: 0, height: 0, rotation: 0 };
+  const base = { ...NODE_DEFAULTS, id: crypto.randomUUID(), name: nextName(project, tool), x: at.x, y: at.y, width: 0, height: 0 };
   switch (tool) {
     case "rectangle":
     case "ellipse":

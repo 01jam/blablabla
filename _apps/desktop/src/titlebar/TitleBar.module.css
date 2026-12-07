@@ -1,0 +1,13 @@
+.root {
+  user-select: none;
+}
+
+/* Prende tutto lo spazio libero: è la zona da cui si trascina la finestra. */
+.title {
+  flex: 1;
+  text-align: center;
+}
+
+.control:hover {
+  background-color: var(--mantine-color-default-hover);
+}

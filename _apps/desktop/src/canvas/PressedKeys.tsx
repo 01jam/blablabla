@@ -58,7 +58,7 @@ export function PressedKeys() {
       {ordered(keys).map((key, i) => (
         <Group key={key} gap={4}>
           {i > 0 && (
-            <Text size="xs" c="dimmed">
+            <Text size="xs">
               +
             </Text>
           )}
