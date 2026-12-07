@@ -46,10 +46,13 @@ proprio. Capability `default`: `core:default`, `opener:default`,
 | File                         | Ruolo                                                          |
 | ---------------------------- | -------------------------------------------------------------- |
 | `src/main.tsx`               | `MantineProvider` (tema con `fontFamily` = `FONT_FAMILY` di `@csuite/canvas`, color scheme auto), `Notifications` |
-| `src/App.tsx`                | crea il `ProjectStore`, possiede lo strumento attivo, scorciatoie, layout |
+| `src/App.tsx`                | crea il `ProjectStore` (con `isColor` = `isCssColor`), possiede lo strumento attivo e i pannelli agganciati (`usePanels`), scorciatoie, layout |
 | `src/titlebar/TitleBar.tsx`  | barra del titolo: `Menubar`, nome del file, comandi della finestra |
 | `src/panels/LayersPanel.tsx` | pannello Livelli (`Tree` di Mantine)                           |
-| `src/panels/PropertiesPanel.tsx` | pannello Proprietà                                         |
+| `src/panels/Inspector/`      | `Inspector` (tab della colonna destra), `PanelWindow` (pannello sganciato), `panels.ts` (`PANELS`, `usePanels`) |
+| `src/panels/PropertiesPanel.tsx` | pannello Proprietà, con `ColorField`                       |
+| `src/panels/VariablesPanel/` | pannello Variabili                                             |
+| `src/panels/Bindable/`       | `Bindable`: campo collegabile a una variabile                  |
 | `src/canvas/Canvas.tsx`      | crea l'`Editor` sull'elemento host, gli passa lo strumento      |
 | `src/canvas/PressedKeys.tsx` | combinazione di tasti premuta con `Kbd`, in basso a sinistra; ignora i campi di testo |
 | `src/toolbar/`               | `Toolbar` (card flottante) e `TOOLS`                            |
@@ -63,7 +66,7 @@ Layout di `AppShell`:
 | header  | 44px, `TitleBar`                            |
 | navbar  | 240px, `LayersPanel`                        |
 | main    | `Box` relativo con canvas, toolbar e tasti premuti (il `Box` evita il padding delle colonne di `Main`) |
-| aside   | 280px, `PropertiesPanel`                    |
+| aside   | 300px, `Inspector`; sparisce (`collapsed`) se tutti i pannelli sono sganciati |
 
 ### Barra del titolo
 
@@ -85,20 +88,51 @@ selezione si aprono da soli. Drag & drop del `Tree` (`onDragDrop`): prima/dopo
 un livello, o dentro un gruppo (in cima); un livello alla volta. La riga
 selezionata ha il colore pieno primario.
 
+### Colonna destra
+
+`PANELS` (Proprietà, Variabili) in `Tabs variant="outline"`, nell'ordine di
+`PANELS` qualunque sia la storia di sganci. La colonna scorre tutta in una
+`ScrollArea`, la lista dei tab è `sticky`. L'icona nel tab (uno `span` con
+`role="button"`, il tab è già un bottone) sgancia il pannello in un
+`FloatingWindow`: barra di trascinamento con nome e icona per riagganciare,
+ridimensionabile dall'angolo, finestre sfalsate per indice; posizione e misura non
+si ricordano. Riagganciare apre il tab del pannello.
+
 ### Pannello Proprietà
 
-Con un solo nodo selezionato. Per un gruppo: Layout (Libero/Flex), Larghezza e
-Altezza (Adatta/Fissa); in Flex direzione, A capo, gap, gap righe (con wrap),
-padding sui 4 lati, distribuzione, allineamento; Aspetto con riempimento, bordo,
-spessore, raggio. I colori si salvano solo come `#rrggbb` o vuoto. Per un figlio
-di un gruppo flex: Riempi (`grow`) e Allineamento (`alignSelf`).
+Con un solo nodo selezionato. Per ogni nodo: Preset (`MultiSelect`, ordine =
+cascata; senza preset nel documento, un invito a crearne). Per un testo: Colore.
+Per un gruppo: Layout (Libero/Flex), Larghezza e Altezza (Adatta/Fissa); in Flex
+direzione, A capo, gap, gap righe (con wrap), padding sui 4 lati (2 colonne),
+distribuzione, allineamento; Aspetto con riempimento, bordo, spessore, raggio. Per
+un figlio di un gruppo flex: Riempi (`grow`) e Allineamento (`alignSelf`).
+
+`ColorField`: `ColorInput` con il testo in bozza mentre si scrive; al modello
+passano solo `#rrggbb` o vuoto (il colore del testo non si svuota).
+
+Tutti i campi numerici e colore sono `Bindable`. Non collegato: l'input con
+l'icona `IconVariable` nella `rightSection`; l'icona apre un `Popover` ancorato al
+campo con un `Autocomplete` dei nomi delle variabili, che accetta qualunque testo
+(Invio collega, Esc chiude). Collegato: `PillsInput` con una `Pill` del nome —
+nera se `ok`, arancione se `unassigned` o `invalid`, rossa se `missing`; il
+`title` dice valore o motivo; la × scollega, il clic riapre il popover.
+
+### Pannello Variabili
+
+In alto il preset di cui si vedono e scrivono i valori (`Select`) e il menu ⋯:
+nuovo, rinomina (in linea), elimina preset. Senza preset i valori sono
+disattivati e una riga spiega dove crearli. "Nuova variabile" crea e apre la
+rinomina. Righe raggruppate dai nomi con slash, gruppi richiudibili; nome
+(ultimo segmento, doppio clic rinomina col nome intero, errori sotto il campo,
+Esc annulla), valore (campione colore se `isCssColor`; vuoto = "Non definito"),
+elimina al passaggio.
 
 ### Scorciatoie
 
 | Tasti                   | Effetto                         | Nei campi di testo |
 | ----------------------- | ------------------------------- | ------------------ |
 | Canc, Backspace         | elimina la selezione            | no                 |
-| Esc                     | deseleziona                     | no                 |
+| Esc                     | torna alla selezione; se già lì, deseleziona | no    |
 | Ctrl+S / Ctrl+Shift+S   | salva / salva con nome (`.csuite`) | sì              |
 | Ctrl+O                  | apri                            | sì                 |
 | Ctrl+G / Ctrl+Shift+G   | raggruppa / separa              | sì                 |
