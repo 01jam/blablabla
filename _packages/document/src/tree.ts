@@ -55,7 +55,7 @@ export interface ResolvedNode {
 }
 
 /** Tutti i nodi in ordine di disegno (il gruppo prima dei suoi figli). */
-export function resolve(project: Project): ResolvedNode[] {
+export function resolve(project: Pick<Project, "nodes">): ResolvedNode[] {
   const out: ResolvedNode[] = [];
   const visit = (nodes: SceneNode[], parent: GroupNode | null, parentTransform: Transform, depth: number, hidden: boolean, locked: boolean) => {
     for (const node of nodes) {

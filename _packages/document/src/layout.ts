@@ -8,7 +8,7 @@ interface Size {
 
 /** Ricalcola dimensioni dei gruppi e posizioni dei figli dei gruppi flex. */
 export function layoutProject(project: Project): Project {
-  return { nodes: project.nodes.map((node) => layoutNode(node)) };
+  return { ...project, nodes: project.nodes.map((node) => layoutNode(node)) };
 }
 
 /** Solo questi tipi cambiano dimensione per `grow` e `stretch`: testo e linee hanno la loro. */

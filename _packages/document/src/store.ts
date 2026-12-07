@@ -1,5 +1,6 @@
+import { applyBindings, type BindableField, type BindingOptions } from "./bindings";
 import { layoutProject } from "./layout";
-import { defaultLayout, emptyProject, NODE_DEFAULTS, nextName, type GroupNode, type Project, type SceneNode } from "./model";
+import { defaultLayout, emptyProject, NODE_DEFAULTS, nextName, type GroupNode, type Project, type SceneNode, type Preset, type Variable } from "./model";
 import {
   ancestorsOf,
   childrenOf,
@@ -14,6 +15,7 @@ import {
   relativeTo,
   removeFromTree,
 } from "./tree";
+import { nextFreeName, normalizeVariableName, presetNameError, variableNameError } from "./variables";
 
 export interface ProjectState {
   project: Project;
@@ -34,6 +36,8 @@ type Listener = () => void;
 export class ProjectStore {
   private state: ProjectState = { project: emptyProject(), selection: [], hovered: null, filePath: null };
   private listeners = new Set<Listener>();
+
+  constructor(private readonly options: BindingOptions = {}) {}
 
   getState = (): ProjectState => this.state;
 
@@ -124,7 +128,7 @@ export class ProjectStore {
     this.setProject(insertIntoTree(without, parentId, index, [group]), { selection: [group.id] });
   }
 
-  /** Sostituisce il gruppo con i suoi figli, fermi nel mondo. */
+  /** Sostituisce il gruppo con i suoi figli, fermi nel mondo e con gli stessi preset. */
   ungroup(id: string): void {
     const { nodes } = this.state.project;
     const group = findNode(nodes, id);
@@ -132,7 +136,12 @@ export class ProjectStore {
     if (group?.type !== "group" || parent === undefined) return;
     const parentId = parent?.id ?? null;
     const index = childrenOf(nodes, parentId).indexOf(group);
-    const children = group.children.map((child) => ({ ...child, ...compose(group, child) }));
+    // I figli si portano dietro i preset del gruppo, sotto i loro: la cascata non cambia.
+    const children = group.children.map((child) => ({
+      ...child,
+      ...compose(group, child),
+      presets: [...group.presets.filter((id) => !child.presets.includes(id)), ...child.presets],
+    }));
     const without = removeFromTree(nodes, new Set([id]));
     this.setProject(insertIntoTree(without, parentId, index, children), { selection: children.map((child) => child.id) });
   }
@@ -159,8 +168,99 @@ export class ProjectStore {
     this.setProject(insertIntoTree(without, parentId, index - before, ordered));
   }
 
+  /** Crea una variabile con un nome libero e valori vuoti; ne restituisce l'id. */
+  addVariable(): string {
+    const { variables } = this.state.project;
+    const name = nextFreeName(
+      variables.map((variable) => variable.name),
+      "variabile",
+      (candidate) => !variableNameError(variables, candidate),
+    );
+    const variable: Variable = { id: crypto.randomUUID(), name, values: {} };
+    this.setVariables({ variables: [...variables, variable] });
+    return variable.id;
+  }
+
+  /** Rinomina se il nome è valido (vedi `variableNameError`); dice se l'ha fatto. */
+  renameVariable(id: string, name: string): boolean {
+    const { variables } = this.state.project;
+    if (variableNameError(variables, name, id)) return false;
+    const normalized = normalizeVariableName(name);
+    const previous = variables.find((variable) => variable.id === id)?.name;
+    // I collegamenti seguono la variabile rinominata.
+    const nodes = mapTree(this.state.project.nodes, (node) =>
+      previous !== undefined && Object.values(node.bindings).includes(previous)
+        ? { ...node, bindings: Object.fromEntries(Object.entries(node.bindings).map(([field, bound]) => [field, bound === previous ? normalized : bound])) }
+        : node,
+    );
+    this.setProject(nodes, {}, {
+      ...this.state.project,
+      variables: variables.map((variable) => (variable.id === id ? { ...variable, name: normalized } : variable)),
+    });
+    return true;
+  }
+
+  /** Un valore vuoto toglie la variabile dal preset: non la definisce più. */
+  setVariableValue(id: string, presetId: string, value: string): void {
+    const { variables } = this.state.project;
+    this.setVariables({
+      variables: variables.map((variable) => {
+        if (variable.id !== id) return variable;
+        const { [presetId]: _previous, ...values } = variable.values;
+        return { ...variable, values: value ? { ...values, [presetId]: value } : values };
+      }),
+    });
+  }
+
+  removeVariable(id: string): void {
+    this.setVariables({ variables: this.state.project.variables.filter((variable) => variable.id !== id) });
+  }
+
+  /** Crea un preset vuoto: non definisce nessuna variabile. Ne restituisce l'id. */
+  addPreset(): string {
+    const { presets } = this.state.project;
+    const preset: Preset = { id: crypto.randomUUID(), name: nextFreeName(presets.map((t) => t.name), "Preset") };
+    this.setVariables({ presets: [...presets, preset] });
+    return preset.id;
+  }
+
+  /** Rinomina se il nome è valido (vedi `presetNameError`); dice se l'ha fatto. */
+  renamePreset(id: string, name: string): boolean {
+    const { presets } = this.state.project;
+    if (presetNameError(presets, name, id)) return false;
+    this.setVariables({ presets: presets.map((preset) => (preset.id === id ? { ...preset, name: name.trim() } : preset)) });
+    return true;
+  }
+
+  /** Elimina il preset e i suoi valori; l'ultimo preset resta. */
+  /** Elimina il preset, i suoi valori e le sue assegnazioni. */
+  removePreset(id: string): void {
+    const { presets, variables, nodes } = this.state.project;
+    const assigned = mapTree(nodes, (node) => (node.presets.includes(id) ? { ...node, presets: node.presets.filter((other) => other !== id) } : node));
+    this.setProject(assigned, {}, {
+      ...this.state.project,
+      presets: presets.filter((preset) => preset.id !== id),
+      variables: variables.map(({ values: { [id]: _removed, ...values }, ...variable }) => ({ ...variable, values })),
+    });
+  }
+
+  /** Collega il campo del nodo alla variabile `name`, che può anche non esistere. Un nome vuoto lo scollega. */
+  bind(id: string, field: BindableField, name: string): void {
+    const normalized = normalizeVariableName(name);
+    if (!normalized) return this.unbind(id, field);
+    this.update(id, (node) => ({ ...node, bindings: { ...node.bindings, [field]: normalized } }));
+  }
+
+  /** Scollega il campo, che tiene l'ultimo valore avuto dalla variabile. */
+  unbind(id: string, field: BindableField): void {
+    this.update(id, (node) => {
+      const { [field]: _removed, ...bindings } = node.bindings;
+      return { ...node, bindings };
+    });
+  }
+
   load(project: Project, filePath: string): void {
-    this.setProject(project.nodes, { selection: [], hovered: null, filePath });
+    this.setProject(project.nodes, { selection: [], hovered: null, filePath }, project);
   }
 
   setFilePath(filePath: string): void {
@@ -183,11 +283,20 @@ export class ProjectStore {
     return found;
   }
 
-  /** Un gruppo non resta mai vuoto: se perde l'ultimo figlio sparisce. */
-  private setProject(nodes: SceneNode[], patch: Partial<ProjectState> = {}): void {
-    const project = layoutProject({ nodes: pruneEmptyGroups(nodes) });
+  /**
+   * Un gruppo non resta mai vuoto: se perde l'ultimo figlio sparisce. I campi
+   * collegati prendono il valore delle variabili prima del layout.
+   */
+  private setProject(nodes: SceneNode[], patch: Partial<ProjectState> = {}, base: Project = this.state.project): void {
+    const pruned = { ...base, nodes: pruneEmptyGroups(nodes) };
+    const project = layoutProject({ ...pruned, nodes: applyBindings(pruned, this.options) });
     const selection = (patch.selection ?? this.state.selection).filter((id) => findNode(project.nodes, id));
     this.set({ ...patch, project, selection });
+  }
+
+  /** Preset e variabili cambiano i campi collegati: si ricalcola tutto. */
+  private setVariables(patch: Partial<Pick<Project, "presets" | "variables">>): void {
+    this.setProject(this.state.project.nodes, {}, { ...this.state.project, ...patch });
   }
 
   private set(patch: Partial<ProjectState>): void {

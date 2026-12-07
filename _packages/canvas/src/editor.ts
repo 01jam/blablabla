@@ -3,6 +3,7 @@ import { Application, Container } from "pixi.js";
 import { Camera } from "./camera";
 import { boundsOf, corners, hitTest, intersects, rectFromPoints, toLocal, toWorld, type Point, type Rect } from "./geometry";
 import { cursorFor, handleAt } from "./handles";
+import { resizedMany, rotatedMany, selectionBox } from "./selection";
 import { Overlay } from "./overlay";
 import { Scene } from "./scene";
 import { FONT_FAMILY, loadFont, measured } from "./text";
@@ -24,12 +25,9 @@ type Gesture =
   | { kind: "marquee"; start: Point; base: string[] }
   | { kind: "resize"; original: ResolvedNode; hx: -1 | 0 | 1; hy: -1 | 0 | 1 }
   | { kind: "rotate"; original: ResolvedNode; start: Point }
-  | { kind: "endpoint"; original: ResolvedNode; end: "start" | "end" };
-
-export interface EditorOptions {
-  /** L'editor torna da solo allo strumento di selezione dopo aver creato un nodo. */
-  onToolChange: (tool: Tool) => void;
-}
+  | { kind: "endpoint"; original: ResolvedNode; end: "start" | "end" }
+  | { kind: "resizeMany"; originals: ResolvedNode[]; hx: -1 | 0 | 1; hy: -1 | 0 | 1 }
+  | { kind: "rotateMany"; originals: ResolvedNode[]; start: Point };
 
 /**
  * Il canvas: monta Pixi dentro `host`, disegna il progetto dello store e traduce
@@ -56,7 +54,6 @@ export class Editor {
   constructor(
     private host: HTMLElement,
     private store: ProjectStore,
-    private options: EditorOptions,
   ) {}
 
   async init(): Promise<void> {
@@ -144,6 +141,12 @@ export class Editor {
     return this.resolved().find((r) => r.node.id === id);
   }
 
+  /** Nodi selezionati che le maniglie di una selezione multipla trasformano: i non bloccati. */
+  private transformable(): ResolvedNode[] {
+    const { selection } = this.store.getState();
+    return selection.length > 1 ? this.resolved().filter((r) => selection.includes(r.node.id) && !r.locked) : [];
+  }
+
   /** Riporta nodi espressi nel mondo nelle coordinate del loro gruppo e li salva. */
   private commit(entries: { world: SceneNode; parentTransform: Transform }[]): void {
     this.store.replace(entries.map(({ world, parentTransform }) => ({ ...world, ...relativeTo(parentTransform, world) })));
@@ -209,7 +212,6 @@ export class Editor {
       case "text": {
         const node = createNode("text", world, this.store.getState().project);
         this.store.add(node);
-        this.options.onToolChange("select");
         this.startTextEdit(node.id);
         return;
       }
@@ -228,6 +230,16 @@ export class Editor {
   private selectDown(screen: Point, world: Point, shift: boolean, deep: boolean): void {
     const { selection } = this.store.getState();
     const single = selection.length === 1 ? this.resolvedOf(selection[0]) : undefined;
+    const many = this.transformable();
+    const manyHandle = many.length > 1 ? handleAt(selectionBox(many.map((r) => r.world)), this.camera, screen) : null;
+    if (manyHandle?.kind === "resize") {
+      this.gesture = { kind: "resizeMany", originals: many, hx: manyHandle.hx, hy: manyHandle.hy };
+      return;
+    }
+    if (manyHandle?.kind === "rotate") {
+      this.gesture = { kind: "rotateMany", originals: many, start: world };
+      return;
+    }
     const handle = single && !single.locked ? handleAt(single.world, this.camera, screen) : null;
     if (single && handle) {
       switch (handle.kind) {
@@ -327,6 +339,16 @@ export class Editor {
       case "rotate":
         this.commit([{ world: rotated(gesture.original.world, gesture.start, world), parentTransform: gesture.original.parentTransform }]);
         return;
+      case "resizeMany": {
+        const next = resizedMany(gesture.originals.map((r) => r.world), gesture.hx, gesture.hy, world, shift);
+        this.commit(gesture.originals.map((r, i) => ({ world: next[i], parentTransform: r.parentTransform })));
+        return;
+      }
+      case "rotateMany": {
+        const next = rotatedMany(gesture.originals.map((r) => r.world), gesture.start, world);
+        this.commit(gesture.originals.map((r, i) => ({ world: next[i], parentTransform: r.parentTransform })));
+        return;
+      }
       case "endpoint": {
         const { world: line, parentTransform } = gesture.original;
         if (line.type !== "line") return;
@@ -354,7 +376,6 @@ export class Editor {
         const corner = { x: start.x + DEFAULT_SIZE, y: node.type === "line" ? start.y : start.y + DEFAULT_SIZE };
         this.store.replace([spanned(node, start, corner)]);
       }
-      this.options.onToolChange("select");
     }
     if (gesture.kind === "marquee") {
       this.marquee = null;
@@ -386,7 +407,9 @@ export class Editor {
     } else {
       const { selection } = this.store.getState();
       const single = selection.length === 1 ? this.resolvedOf(selection[0]) : undefined;
-      canvas.style.cursor = cursorFor(single && !single.locked && screen ? handleAt(single.world, this.camera, screen) : null);
+      const many = this.transformable();
+      const target = many.length > 1 ? selectionBox(many.map((r) => r.world)) : single && !single.locked ? single.world : null;
+      canvas.style.cursor = cursorFor(target && screen ? handleAt(target, this.camera, screen) : null);
     }
   }
 

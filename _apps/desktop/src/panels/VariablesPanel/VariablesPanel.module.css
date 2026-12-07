@@ -1,0 +1,46 @@
+.groupRow {
+  height: 28px;
+  cursor: pointer;
+  border-radius: var(--mantine-radius-sm);
+}
+
+.groupRow:hover {
+  background-color: var(--mantine-color-default-hover);
+}
+
+.children {
+  padding-inline-start: var(--mantine-spacing-md);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 40% 1fr auto;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+}
+
+/* Rinominando, il nome prende anche la colonna del valore. */
+.rename {
+  grid-column: span 2;
+}
+
+.name {
+  min-width: 0;
+  cursor: text;
+}
+
+/* Elimina si vede passando sulla riga. */
+.remove {
+  visibility: hidden;
+}
+
+.row:hover .remove,
+.remove:focus-visible {
+  visibility: visible;
+}
+
+.presetSelect {
+  flex: 1;
+  min-width: 0;
+}

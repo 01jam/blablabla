@@ -6,8 +6,8 @@ import { NODE_DEFAULTS, type Project, type SceneNode } from "./model";
  * big-endian, poi il `Project` serializzato in MessagePack.
  */
 export const FILE_EXTENSION = "csuite";
-/** 1: nodi piatti. 2: gruppi, `visible`, `locked`, `grow`, `alignSelf`. */
-export const FORMAT_VERSION = 2;
+/** 1: nodi piatti. 2: gruppi, `visible`, `locked`, `grow`, `alignSelf`. 3: `presets`, `variables`. */
+export const FORMAT_VERSION = 3;
 
 const MAGIC = [0x43, 0x53, 0x55, 0x49];
 const HEADER_LENGTH = MAGIC.length + 2;
@@ -35,7 +35,11 @@ export function decodeProject(bytes: Uint8Array): Project {
   if (!project || !Array.isArray(project.nodes)) {
     throw new InvalidProjectFileError("Il file è danneggiato.");
   }
-  return { nodes: project.nodes.map(withDefaults) };
+  return {
+    nodes: project.nodes.map(withDefaults),
+    presets: project.presets ?? [],
+    variables: project.variables ?? [],
+  };
 }
 
 /** Completa i campi mancanti nei file di versioni precedenti. */

@@ -3,6 +3,7 @@ import { Graphics } from "pixi.js";
 import type { Camera } from "./camera";
 import { corners, nodesBounds, type Point, type Rect } from "./geometry";
 import { handlesOf } from "./handles";
+import { selectionBox } from "./selection";
 
 export const ACCENT = 0x0d99ff;
 const HANDLE_SIZE = 8;
@@ -30,9 +31,10 @@ export class Overlay {
       g.rect(a.x, a.y, z.x - a.x, z.y - a.y).stroke({ width: 1, color: ACCENT });
     }
 
-    if (selected.length === 1) {
-      const node = selected[0];
-      const handles = handlesOf(node, camera);
+    // Una selezione multipla ha le maniglie del suo box, come un nodo solo.
+    const target = selected.length === 1 ? selected[0] : selected.length > 1 ? selectionBox(selected) : null;
+    if (target) {
+      const handles = handlesOf(target, camera);
       const rotate = handles.find((h) => h.handle.kind === "rotate");
       if (rotate) {
         const top = handles.find((h) => h.handle.kind === "resize" && h.handle.hx === 0 && h.handle.hy === -1)!;
