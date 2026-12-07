@@ -1,11 +1,31 @@
 import type { Preset, Project, Variable } from "./model";
 import { ancestorsOf, findNode } from "./tree";
 
-/** Toglie gli spazi attorno ai segmenti e i segmenti vuoti: `" colori / / primario "` → `"colori/primario"`. */
+/**
+ * Il testo di un nome di variabile mentre lo si scrive, nella forma dei nomi CSS:
+ * minuscole, cifre e trattini; spazi e `_` diventano trattini, gli accenti si
+ * tolgono, il resto sparisce. Lo slash resta: separa i gruppi. I trattini in fondo
+ * restano, perché si sta ancora scrivendo: li toglie `normalizeVariableName`.
+ */
+export function variableNameInput(text: string): string {
+  return text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[\s_]+/g, "-")
+    .replace(/[^a-z0-9/-]/g, "")
+    .replace(/-{2,}/g, "-");
+}
+
+/**
+ * Il nome come si salva: nella forma dei nomi CSS (vedi `variableNameInput`), senza
+ * trattini in testa e in coda ai segmenti né segmenti vuoti:
+ * `" Colori / / Primario Scuro "` → `"colori/primario-scuro"`.
+ */
 export function normalizeVariableName(name: string): string {
-  return name
+  return variableNameInput(name)
     .split("/")
-    .map((segment) => segment.trim())
+    .map((segment) => segment.replace(/^-+|-+$/g, ""))
     .filter(Boolean)
     .join("/");
 }
@@ -23,23 +43,30 @@ export function variableNameError(variables: Variable[], name: string, id: strin
   return null;
 }
 
-/** Primo nome libero nella forma `<base> <n>`. */
-export function nextFreeName(taken: string[], base: string, valid: (name: string) => boolean = () => true): string {
+/** Primo nome libero nella forma `<base><separator><n>`. */
+export function nextFreeName(taken: string[], base: string, valid: (name: string) => boolean = () => true, separator = " "): string {
   for (let n = 1; ; n++) {
-    const name = `${base} ${n}`;
+    const name = `${base}${separator}${n}`;
     if (!taken.includes(name) && valid(name)) return name;
   }
 }
 
+/** Il nome di un preset mentre lo si scrive: come quello di una variabile, ma senza gruppi (niente slash). */
+export const presetNameInput = (text: string): string => variableNameInput(text.replace(/\//g, "-"));
+
+/** Il nome di un preset come si salva, nella forma dei nomi CSS: `" Tema Scuro "` → `"tema-scuro"`. */
+export const normalizePresetName = (name: string): string => normalizeVariableName(name.replace(/\//g, "-"));
+
 export function presetNameError(presets: Preset[], name: string, id: string | null = null): string | null {
-  const trimmed = name.trim();
-  if (!trimmed) return "Il nome è vuoto.";
-  if (presets.some((preset) => preset.id !== id && preset.name === trimmed)) return "Esiste già un preset con questo nome.";
+  const normalized = normalizePresetName(name);
+  if (!normalized) return "Il nome è vuoto.";
+  if (presets.some((preset) => preset.id !== id && preset.name === normalized)) return "Esiste già un preset con questo nome.";
   return null;
 }
 
 /** Valore della variabile nel preset. */
-export const valueIn = (variable: Variable, presetId: string): string => variable.values[presetId] ?? "";
+/** Il valore scritto nel preset, o il valore base con `presetId` `null`. */
+export const valueIn = (variable: Variable, presetId: string | null): string => (presetId === null ? variable.value : (variable.values[presetId] ?? ""));
 
 /** Gruppo o variabile nell'albero ricavato dai nomi. */
 export type VariableTreeItem =
@@ -77,19 +104,24 @@ export function variableTree(variables: Variable[]): VariableTreeItem[] {
  * Non c'è un preset predefinito: senza preset assegnati nessuna variabile ha valore.
  */
 export function presetCascade(project: Project, nodeId: string): string[] {
-  const node = findNode(project.nodes, nodeId);
-  const ancestors = ancestorsOf(project.nodes, nodeId) ?? [];
+  // Il nodo sta in una delle pagine: la cascata è quella della sua.
+  const page = project.pages.find((candidate) => findNode(candidate.nodes, nodeId));
+  const node = page && findNode(page.nodes, nodeId);
+  const ancestors = (page && ancestorsOf(page.nodes, nodeId)) ?? [];
   const known = new Set(project.presets.map((preset) => preset.id));
   const assigned = [...ancestors, ...(node ? [node] : [])].flatMap((item) => item.presets).filter((id) => known.has(id));
   return assigned;
 }
 
-/** Valore della variabile per il nodo, `undefined` se nessun preset della cascata la definisce. */
+/**
+ * Valore della variabile per il nodo: quello dell'ultimo preset della cascata che la
+ * definisce, altrimenti il valore base; `undefined` se non c'è nemmeno quello.
+ */
 export function resolveVariable(project: Project, nodeId: string, variable: Variable): string | undefined {
   const cascade = presetCascade(project, nodeId);
   for (let i = cascade.length - 1; i >= 0; i--) {
     const value = variable.values[cascade[i]];
     if (value !== undefined) return value;
   }
-  return undefined;
+  return variable.value || undefined;
 }

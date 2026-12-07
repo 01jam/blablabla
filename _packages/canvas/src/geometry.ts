@@ -1,4 +1,4 @@
-import type { SceneNode } from "@csuite/document";
+import { parseLength, type SceneNode } from "@csuite/document";
 
 export interface Point {
   x: number;
@@ -65,7 +65,7 @@ export function hitTest(node: SceneNode, p: Point, tolerance: number): boolean {
   switch (node.type) {
     case "group":
       // Un gruppo senza aspetto si prende solo dai figli.
-      if (!node.fill && !node.stroke) return false;
+      if (!node.style.background && !node.style.border) return false;
       return local.x >= 0 && local.x <= node.width && local.y >= 0 && local.y <= node.height;
     case "rectangle":
     case "text":
@@ -84,7 +84,7 @@ export function hitTest(node: SceneNode, p: Point, tolerance: number): boolean {
     }
     case "line": {
       const x = Math.min(Math.max(local.x, 0), node.width);
-      return Math.hypot(local.x - x, local.y) <= tolerance + node.strokeWidth / 2;
+      return Math.hypot(local.x - x, local.y) <= tolerance + (parseLength(node.style["stroke-width"]) ?? 1) / 2;
     }
     default: {
       const exhaustive: never = node;

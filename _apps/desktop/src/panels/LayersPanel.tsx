@@ -1,4 +1,4 @@
-import { ancestorsOf, childrenOf, findNode, parentOf, type NodeType, type ProjectStore, type SceneNode } from "@csuite/document";
+import { ancestorsOf, childrenOf, currentPage, findNode, isFlex, parentOf, type NodeType, type ProjectStore, type SceneNode } from "@csuite/document";
 import { ActionIcon, Group, ScrollArea, Text, TextInput, Tree, useTree, type TreeNodeData } from "@mantine/core";
 import type { TreeDragDropPayload } from "@mantine/core";
 import {
@@ -36,25 +36,27 @@ function toTreeData(nodes: SceneNode[]): TreeNodeData[] {
 }
 
 export function LayersPanel({ store }: { store: ProjectStore }) {
-  const { project, selection } = useProjectState(store);
-  const data = useMemo(() => toTreeData(project.nodes), [project.nodes]);
+  const state = useProjectState(store);
+  const { selection } = state;
+  const page = currentPage(state);
+  const data = useMemo(() => toTreeData(page.nodes), [page.nodes]);
   const tree = useTree({ multiple: true });
   const [renaming, setRenaming] = useState<string | null>(null);
 
   // I gruppi che contengono la selezione si aprono da soli.
   useEffect(() => {
-    selection.forEach((id) => ancestorsOf(project.nodes, id)?.forEach((ancestor) => tree.expand(ancestor.id)));
+    selection.forEach((id) => ancestorsOf(page.nodes, id)?.forEach((ancestor) => tree.expand(ancestor.id)));
   }, [selection]);
 
   const onDragDrop = ({ draggedNode, targetNode, position }: TreeDragDropPayload) => {
-    const target = findNode(project.nodes, targetNode);
+    const target = findNode(page.nodes, targetNode);
     if (!target) return;
     if (position === "inside") {
       if (target.type === "group") store.move([draggedNode], target.id, target.children.length);
       return;
     }
-    const parentId = parentOf(project.nodes, targetNode)?.id ?? null;
-    const index = childrenOf(project.nodes, parentId).indexOf(target);
+    const parentId = parentOf(page.nodes, targetNode)?.id ?? null;
+    const index = childrenOf(page.nodes, parentId).indexOf(target);
     // "before" è sopra nella lista, cioè dopo nell'ordine di disegno.
     store.move([draggedNode], parentId, position === "before" ? index + 1 : index);
   };
@@ -68,11 +70,11 @@ export function LayersPanel({ store }: { store: ProjectStore }) {
         selectOnClick={false}
         expandOnClick={false}
         onDragDrop={onDragDrop}
-        allowDrop={({ targetNode, position }) => position !== "inside" || findNode(project.nodes, targetNode)?.type === "group"}
+        allowDrop={({ targetNode, position }) => position !== "inside" || findNode(page.nodes, targetNode)?.type === "group"}
         renderNode={({ node: item, expanded, hasChildren, elementProps, tree }) => {
-          const node = findNode(project.nodes, item.value);
+          const node = findNode(page.nodes, item.value);
           if (!node) return null;
-          const Icon = node.type === "group" ? (node.layout.mode === "flex" ? IconLayoutDistributeHorizontal : IconVectorTriangle) : ICONS[node.type];
+          const Icon = node.type === "group" ? (isFlex(node) ? IconLayoutDistributeHorizontal : IconVectorTriangle) : ICONS[node.type];
           const selected = selection.includes(node.id);
           const toggle = (patch: Partial<SceneNode>) => store.update(node.id, (current) => ({ ...current, ...patch }) as SceneNode);
           return (

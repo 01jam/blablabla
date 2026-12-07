@@ -1,33 +1,71 @@
-import { ancestorsOf, relativeTo, resolve, type GroupNode, type ProjectStore, type ResolvedNode, type SceneNode, type Transform } from "@csuite/document";
+import {
+  ancestorsOf,
+  currentPage,
+  flexLayoutOf,
+  isFlex,
+  parseLength,
+  relativeTo,
+  resolve,
+  type GroupNode,
+  type Page,
+  type ProjectStore,
+  type ResolvedNode,
+  type SceneNode,
+  type Transform,
+} from "@csuite/document";
 import { Application, Container } from "pixi.js";
 import { Camera } from "./camera";
 import { boundsOf, corners, hitTest, intersects, rectFromPoints, toLocal, toWorld, type Point, type Rect } from "./geometry";
+import { CROSS_CURSOR, DUPLICATE_CURSOR, GRAB_CURSOR, GRABBING_CURSOR } from "./cursors";
 import { cursorFor, handleAt } from "./handles";
 import { resizedMany, rotatedMany, selectionBox } from "./selection";
 import { Overlay } from "./overlay";
 import { Scene } from "./scene";
-import { FONT_FAMILY, loadFont, measured } from "./text";
-import { createNode, DEFAULT_SIZE, lineThrough, moved, resized, rotated, spanned, type Tool } from "./transforms";
+import { FONT_FAMILY, fontSizeOf, loadFont, measured } from "./text";
+import { createNode, DEFAULT_SIZE, lineThrough, moved, resized, rotated, spanned, withFixedSize, type Tool } from "./transforms";
 
 /** Pixel dello schermo entro cui un click prende un nodo. */
 const HIT_TOLERANCE = 4;
 /** Sotto questa distanza in pixel un trascinamento conta come click. */
 const DRAG_THRESHOLD = 3;
+/** Delta massimo della rotella per un evento di zoom: e^(0.2) ≈ +22% a scatto. */
+const MAX_ZOOM_DELTA = 20;
+/** Passo della griglia a puntini, in unità del mondo. */
+const GRID_STEP = 20;
+/** Sotto questo passo in pixel i puntini si diradano, raddoppiando il passo. */
+const MIN_GRID_SCREEN_STEP = 12;
 /** Oltre, la texture di un testo grande diventerebbe enorme. */
 const MAX_TEXT_RESOLUTION = 8;
 
 type Gesture =
   | { kind: "none" }
   | { kind: "pan"; last: Point }
-  | { kind: "create"; id: string; start: Point; startScreen: Point; dragged: boolean }
-  | { kind: "move"; start: Point; originals: ResolvedNode[] }
+  | {
+      kind: "create";
+      id: string;
+      start: Point;
+      startScreen: Point;
+      dragged: boolean;
+    }
+  /** Con `duplicate` (Alt) al primo spostamento vero si muovono copie degli originali, che restano dove sono. */
+  | { kind: "move"; start: Point; startScreen: Point; originals: ResolvedNode[]; duplicate: boolean }
   | { kind: "reorder"; id: string; parent: GroupNode }
   | { kind: "marquee"; start: Point; base: string[] }
   | { kind: "resize"; original: ResolvedNode; hx: -1 | 0 | 1; hy: -1 | 0 | 1 }
   | { kind: "rotate"; original: ResolvedNode; start: Point }
   | { kind: "endpoint"; original: ResolvedNode; end: "start" | "end" }
-  | { kind: "resizeMany"; originals: ResolvedNode[]; hx: -1 | 0 | 1; hy: -1 | 0 | 1 }
+  | {
+      kind: "resizeMany";
+      originals: ResolvedNode[];
+      hx: -1 | 0 | 1;
+      hy: -1 | 0 | 1;
+    }
   | { kind: "rotateMany"; originals: ResolvedNode[]; start: Point };
+
+export interface EditorOptions {
+  /** L'editor torna da solo allo strumento di selezione dopo aver creato un nodo. */
+  onToolChange: (tool: Tool) => void;
+}
 
 /**
  * Il canvas: monta Pixi dentro `host`, disegna il progetto dello store e traduce
@@ -44,6 +82,8 @@ export class Editor {
   private hovered: string | null = null;
   private marquee: Rect | null = null;
   private spaceDown = false;
+  /** Alt premuto: trascinare un elemento lo duplica, e il cursore lo dice. */
+  private altDown = false;
   private lastScreen: Point | null = null;
   private textEditor: { id: string; element: HTMLTextAreaElement } | null = null;
   private ready = false;
@@ -54,6 +94,7 @@ export class Editor {
   constructor(
     private host: HTMLElement,
     private store: ProjectStore,
+    private options: EditorOptions,
   ) {}
 
   async init(): Promise<void> {
@@ -84,6 +125,8 @@ export class Editor {
     this.listen(canvas, "wheel", this.onWheel, { passive: false });
     this.listen(window, "keydown", this.onKey);
     this.listen(window, "keyup", this.onKey);
+    // Lasciando la finestra (Alt+Tab) il keyup di Alt non arriva.
+    this.listen(window, "blur", () => this.setAltDown(false));
     this.disposers.push(this.store.subscribe(() => this.render()));
     this.render();
   }
@@ -115,13 +158,16 @@ export class Editor {
 
   private render(): void {
     if (!this.ready) return;
-    const { project, selection, hovered } = this.store.getState();
+    const state = this.store.getState();
+    const { selection, hovered } = state;
+    const page = currentPage(state);
     const { zoom } = this.camera;
     const resolved = this.resolved();
-    this.scene.sync(project.nodes);
+    this.scene.sync(page.nodes);
     this.scene.setTextResolution((window.devicePixelRatio || 1) * Math.min(Math.max(zoom, 1), MAX_TEXT_RESOLUTION));
     this.world.position.set(-this.camera.x * zoom, -this.camera.y * zoom);
     this.world.scale.set(zoom);
+    this.drawPage(page);
     this.overlay.draw(this.camera, {
       selected: resolved.filter((r) => selection.includes(r.node.id)).map((r) => r.world),
       hovered: resolved.find((r) => r.node.id === (this.hovered ?? hovered) && !r.hidden)?.world ?? null,
@@ -130,9 +176,30 @@ export class Editor {
     if (this.textEditor) this.placeTextEditor();
   }
 
+  /**
+   * Sfondo e griglia della pagina, sul contenitore sotto il canvas trasparente:
+   * la griglia è un gradiente CSS ripetuto, allineato ai multipli del passo nel
+   * mondo, che non costa nulla da ridisegnare a ogni movimento della vista.
+   */
+  private drawPage(page: Page): void {
+    const { style } = this.host;
+    style.backgroundColor = page.background ?? "";
+    if (!page.grid.visible) {
+      style.backgroundImage = "";
+      return;
+    }
+    const { x, y, zoom } = this.camera;
+    let step = GRID_STEP * zoom;
+    while (step < MIN_GRID_SCREEN_STEP) step *= 2;
+    // Il gradiente mette il puntino al centro della cella: la si sposta di mezzo passo.
+    style.backgroundImage = `radial-gradient(circle, ${page.grid.color} 1px, transparent 1.5px)`;
+    style.backgroundSize = `${step}px ${step}px`;
+    style.backgroundPosition = `${-x * zoom - step / 2}px ${-y * zoom - step / 2}px`;
+  }
+
   /** I nodi con le coordinate del mondo, ricalcolati solo quando il progetto cambia. */
   private resolved(): ResolvedNode[] {
-    const { nodes } = this.store.getState().project;
+    const { nodes } = currentPage(this.store.getState());
     if (this.cache?.nodes !== nodes) this.cache = { nodes, resolved: resolve({ nodes }) };
     return this.cache.resolved;
   }
@@ -149,7 +216,12 @@ export class Editor {
 
   /** Riporta nodi espressi nel mondo nelle coordinate del loro gruppo e li salva. */
   private commit(entries: { world: SceneNode; parentTransform: Transform }[]): void {
-    this.store.replace(entries.map(({ world, parentTransform }) => ({ ...world, ...relativeTo(parentTransform, world) })));
+    this.store.replace(
+      entries.map(({ world, parentTransform }) => ({
+        ...world,
+        ...relativeTo(parentTransform, world),
+      })),
+    );
   }
 
   /** Il nodo più in alto sotto il punto, fra quelli visibili e non bloccati. */
@@ -170,7 +242,7 @@ export class Editor {
    */
   private targetOf(hit: ResolvedNode, deep: boolean): string {
     if (deep) return hit.node.id;
-    const { nodes } = this.store.getState().project;
+    const { nodes } = currentPage(this.store.getState());
     const chain = [...(ancestorsOf(nodes, hit.node.id) ?? []).map((a) => a.id), hit.node.id];
     const entered = new Set(this.store.getState().selection.flatMap((id) => (ancestorsOf(nodes, id) ?? []).map((a) => a.id)));
     let depth = 0;
@@ -194,29 +266,38 @@ export class Editor {
     const panning = event.button === 1 || (event.button === 0 && (this.spaceDown || this.tool === "hand"));
     if (!panning && event.button !== 0) return;
     this.app.canvas.setPointerCapture(event.pointerId);
+    // Quello che il gesto cambia, fino al rilascio, si annulla in un passo solo.
+    this.store.beginGesture();
 
     if (panning) {
       this.gesture = { kind: "pan", last: screen };
-      this.app.canvas.style.cursor = "grabbing";
+      this.app.canvas.style.cursor = GRABBING_CURSOR;
       return;
     }
     switch (this.tool) {
       case "rectangle":
       case "ellipse":
       case "line": {
-        const node = createNode(this.tool, world, this.store.getState().project);
+        const node = createNode(this.tool, world, currentPage(this.store.getState()));
         this.store.add(node);
-        this.gesture = { kind: "create", id: node.id, start: world, startScreen: screen, dragged: false };
+        this.gesture = {
+          kind: "create",
+          id: node.id,
+          start: world,
+          startScreen: screen,
+          dragged: false,
+        };
         return;
       }
       case "text": {
-        const node = createNode("text", world, this.store.getState().project);
+        const node = createNode("text", world, currentPage(this.store.getState()));
         this.store.add(node);
+        this.options.onToolChange("select");
         this.startTextEdit(node.id);
         return;
       }
       case "select":
-        this.selectDown(screen, world, event.shiftKey, event.ctrlKey || event.metaKey);
+        this.selectDown(screen, world, event.shiftKey, event.ctrlKey || event.metaKey, event.altKey);
         return;
       case "hand":
         return;
@@ -227,13 +308,18 @@ export class Editor {
     }
   };
 
-  private selectDown(screen: Point, world: Point, shift: boolean, deep: boolean): void {
+  private selectDown(screen: Point, world: Point, shift: boolean, deep: boolean, alt: boolean): void {
     const { selection } = this.store.getState();
     const single = selection.length === 1 ? this.resolvedOf(selection[0]) : undefined;
     const many = this.transformable();
     const manyHandle = many.length > 1 ? handleAt(selectionBox(many.map((r) => r.world)), this.camera, screen) : null;
     if (manyHandle?.kind === "resize") {
-      this.gesture = { kind: "resizeMany", originals: many, hx: manyHandle.hx, hy: manyHandle.hy };
+      this.gesture = {
+        kind: "resizeMany",
+        originals: many,
+        hx: manyHandle.hx,
+        hy: manyHandle.hy,
+      };
       return;
     }
     if (manyHandle?.kind === "rotate") {
@@ -244,13 +330,22 @@ export class Editor {
     if (single && handle) {
       switch (handle.kind) {
         case "resize":
-          this.gesture = { kind: "resize", original: single, hx: handle.hx, hy: handle.hy };
+          this.gesture = {
+            kind: "resize",
+            original: single,
+            hx: handle.hx,
+            hy: handle.hy,
+          };
           return;
         case "rotate":
           this.gesture = { kind: "rotate", original: single, start: world };
           return;
         case "endpoint":
-          this.gesture = { kind: "endpoint", original: single, end: handle.end };
+          this.gesture = {
+            kind: "endpoint",
+            original: single,
+            end: handle.end,
+          };
           return;
         default: {
           const exhaustive: never = handle;
@@ -268,10 +363,11 @@ export class Editor {
       this.store.select(next);
       const moving = this.resolved().filter((r) => next.includes(r.node.id) && !r.locked);
       // Dentro un gruppo flex la posizione la decide il layout: trascinare riordina.
-      const flexParent = moving.length === 1 && moving[0].parent?.layout.mode === "flex" ? moving[0].parent : null;
+      const inFlex = (r: ResolvedNode) => !!r.parent && isFlex(r.parent);
+      const flexParent = moving.length === 1 && inFlex(moving[0]) ? moving[0].parent : null;
       this.gesture = flexParent
         ? { kind: "reorder", id: moving[0].node.id, parent: flexParent }
-        : { kind: "move", start: world, originals: moving.filter((r) => r.parent?.layout.mode !== "flex") };
+        : { kind: "move", start: world, startScreen: screen, originals: moving.filter((r) => !inFlex(r)), duplicate: alt };
       return;
     }
     const base = shift ? selection : [];
@@ -281,10 +377,11 @@ export class Editor {
 
   private onPointerMove = (event: PointerEvent): void => {
     this.lastScreen = this.screenPoint(event);
+    this.altDown = event.altKey;
     this.drag(this.lastScreen, event.shiftKey);
   };
 
-  /** Applica il gesto in corso al puntatore in `screen`; Shift vincola le proporzioni. */
+  /** Applica il gesto in corso al puntatore in `screen`; Shift vincola le proporzioni, o la rotazione a passi di 45°. */
   private drag(screen: Point, shift: boolean): void {
     const world = this.camera.toWorld(screen);
     const gesture = this.gesture;
@@ -305,9 +402,20 @@ export class Editor {
         return;
       }
       case "move": {
+        if (gesture.duplicate) {
+          if (Math.hypot(screen.x - gesture.startScreen.x, screen.y - gesture.startScreen.y) <= DRAG_THRESHOLD) return;
+          const copies = new Set(this.store.duplicate(gesture.originals.map((r) => r.node.id)));
+          gesture.originals = this.resolved().filter((r) => copies.has(r.node.id));
+          gesture.duplicate = false;
+        }
         const dx = world.x - gesture.start.x;
         const dy = world.y - gesture.start.y;
-        this.commit(gesture.originals.map((r) => ({ world: moved(r.world, dx, dy), parentTransform: r.parentTransform })));
+        this.commit(
+          gesture.originals.map((r) => ({
+            world: moved(r.world, dx, dy),
+            parentTransform: r.parentTransform,
+          })),
+        );
         return;
       }
       case "reorder":
@@ -326,27 +434,47 @@ export class Editor {
       case "resize": {
         const { original, hx, hy } = gesture;
         let next = resized(original.world, hx, hy, world, shift);
-        // Ridimensionare un gruppo a mano fissa la dimensione sugli assi toccati.
-        if (next.type === "group") {
-          next = {
-            ...next,
-            sizing: { width: hx !== 0 ? "fixed" : next.sizing.width, height: hy !== 0 ? "fixed" : next.sizing.height },
-          };
-        }
+        if (next.type === "group") next = withFixedSize(next, hx, hy);
         this.commit([{ world: next, parentTransform: original.parentTransform }]);
         return;
       }
       case "rotate":
-        this.commit([{ world: rotated(gesture.original.world, gesture.start, world), parentTransform: gesture.original.parentTransform }]);
+        this.commit([
+          {
+            world: rotated(gesture.original.world, gesture.start, world, shift),
+            parentTransform: gesture.original.parentTransform,
+          },
+        ]);
         return;
       case "resizeMany": {
-        const next = resizedMany(gesture.originals.map((r) => r.world), gesture.hx, gesture.hy, world, shift);
-        this.commit(gesture.originals.map((r, i) => ({ world: next[i], parentTransform: r.parentTransform })));
+        const next = resizedMany(
+          gesture.originals.map((r) => r.world),
+          gesture.hx,
+          gesture.hy,
+          world,
+          shift,
+        );
+        this.commit(
+          gesture.originals.map((r, i) => ({
+            world: next[i],
+            parentTransform: r.parentTransform,
+          })),
+        );
         return;
       }
       case "rotateMany": {
-        const next = rotatedMany(gesture.originals.map((r) => r.world), gesture.start, world);
-        this.commit(gesture.originals.map((r, i) => ({ world: next[i], parentTransform: r.parentTransform })));
+        const next = rotatedMany(
+          gesture.originals.map((r) => r.world),
+          gesture.start,
+          world,
+          shift,
+        );
+        this.commit(
+          gesture.originals.map((r, i) => ({
+            world: next[i],
+            parentTransform: r.parentTransform,
+          })),
+        );
         return;
       }
       case "endpoint": {
@@ -373,14 +501,19 @@ export class Editor {
       const node = this.store.getNode(gesture.id);
       if (node && !gesture.dragged) {
         const { start } = gesture;
-        const corner = { x: start.x + DEFAULT_SIZE, y: node.type === "line" ? start.y : start.y + DEFAULT_SIZE };
+        const corner = {
+          x: start.x + DEFAULT_SIZE,
+          y: node.type === "line" ? start.y : start.y + DEFAULT_SIZE,
+        };
         this.store.replace([spanned(node, start, corner)]);
       }
+      this.options.onToolChange("select");
     }
     if (gesture.kind === "marquee") {
       this.marquee = null;
       this.render();
     }
+    this.store.endGesture();
     this.updateCursor(this.screenPoint(event));
   };
 
@@ -401,16 +534,24 @@ export class Editor {
     if (!this.ready) return;
     const canvas = this.app.canvas;
     if (this.spaceDown || this.tool === "hand") {
-      canvas.style.cursor = "grab";
+      canvas.style.cursor = GRAB_CURSOR;
     } else if (this.tool !== "select") {
-      canvas.style.cursor = "crosshair";
+      canvas.style.cursor = CROSS_CURSOR;
     } else {
       const { selection } = this.store.getState();
       const single = selection.length === 1 ? this.resolvedOf(selection[0]) : undefined;
       const many = this.transformable();
       const target = many.length > 1 ? selectionBox(many.map((r) => r.world)) : single && !single.locked ? single.world : null;
-      canvas.style.cursor = cursorFor(target && screen ? handleAt(target, this.camera, screen) : null);
+      const handle = target && screen ? handleAt(target, this.camera, screen) : null;
+      canvas.style.cursor = !handle && this.altDown && this.hovered ? DUPLICATE_CURSOR : cursorFor(handle);
     }
+  }
+
+  private setAltDown(down: boolean): void {
+    if (down === this.altDown) return;
+    this.altDown = down;
+    // Durante un gesto il cursore resta quello con cui è cominciato.
+    if (this.gesture.kind === "none") this.updateCursor(this.lastScreen ?? undefined);
   }
 
   private onDoubleClick = (event: MouseEvent): void => {
@@ -419,7 +560,7 @@ export class Editor {
     if (!hit) return;
     // Il doppio click scende di un livello verso il nodo sotto il puntatore; sul
     // nodo stesso, se è un testo, apre la modifica.
-    const { nodes } = this.store.getState().project;
+    const { nodes } = currentPage(this.store.getState());
     const chain = [...(ancestorsOf(nodes, hit.node.id) ?? []).map((a) => a.id), hit.node.id];
     const { selection } = this.store.getState();
     const depth = chain.findLastIndex((id) => selection.includes(id));
@@ -434,7 +575,7 @@ export class Editor {
   private reorder(id: string, parent: GroupNode, world: Point): void {
     const frame = this.resolvedOf(parent.id)?.world;
     if (!frame || frame.type !== "group") return;
-    const row = frame.layout.direction === "row";
+    const row = flexLayoutOf(frame).direction === "row";
     const local = toLocal(frame, world);
     const pointer = row ? local.x : local.y;
     const current = frame.children.findIndex((child) => child.id === id);
@@ -452,8 +593,11 @@ export class Editor {
     const dx = event.deltaX * scale;
     const dy = event.deltaY * scale;
     if (event.ctrlKey || event.metaKey) {
-      // Il pinch dei trackpad arriva come rotella con ctrl.
-      this.camera.zoomAt(this.screenPoint(event), Math.exp(-dy * 0.01));
+      // Il pinch dei trackpad arriva come rotella con ctrl, a piccoli delta; uno scatto
+      // della rotella del mouse ne dà uno grande (~100): lo si limita, così ogni scatto
+      // zooma di circa il 20% invece di quasi triplicare.
+      const step = Math.max(-MAX_ZOOM_DELTA, Math.min(MAX_ZOOM_DELTA, dy));
+      this.camera.zoomAt(this.screenPoint(event), Math.exp(-step * 0.01));
     } else if (event.shiftKey && dx === 0) {
       this.camera.panBy(-dy, 0);
     } else {
@@ -467,6 +611,12 @@ export class Editor {
     if (event.key === "Shift" && this.gesture.kind !== "none" && this.lastScreen) {
       // Premere o lasciare Shift a puntatore fermo aggiorna subito la forma.
       this.drag(this.lastScreen, event.type === "keydown");
+      return;
+    }
+    if (event.key === "Alt") {
+      // Senza, in alcuni sistemi Alt lasciato da solo porta il focus al menu della finestra.
+      event.preventDefault();
+      this.setAltDown(event.type === "keydown");
       return;
     }
     if (event.code !== "Space") return;
@@ -543,9 +693,13 @@ export class Editor {
       top: `${origin.y}px`,
       width: `${Math.max(node.width * zoom, 8) + 2}px`,
       height: `${node.height * zoom}px`,
-      fontSize: `${node.fontSize * zoom}px`,
+      fontSize: `${fontSizeOf(node) * zoom}px`,
       lineHeight: `${(node.height / lines) * zoom}px`,
-      color: node.fill,
+      color: node.style.color ?? "#000000",
+      fontWeight: node.style["font-weight"] ?? "400",
+      letterSpacing: `${(parseLength(node.style["letter-spacing"]) ?? 0) * zoom}px`,
+      textAlign: node.style["text-align"] ?? "left",
+      textTransform: node.style["text-transform"] ?? "none",
       transform: `rotate(${node.rotation}rad)`,
     });
   }

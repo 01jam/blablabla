@@ -1,12 +1,30 @@
-/* I tab restano in cima mentre la colonna scorre. */
+/*
+ * I tab in cima, il pannello aperto prende il resto dell'altezza e scorre dentro.
+ * Tabs orizzontali sono un blocco: le sue variabili lo fanno colonna flex, come fa
+ * Mantine stessa per i tab verticali.
+ */
+.root {
+  --tabs-display: flex;
+  --tabs-flex-direction: column;
+  height: 100%;
+}
+
 .list {
-  position: sticky;
-  top: 0;
-  z-index: 1;
+  flex-shrink: 0;
   padding: var(--mantine-spacing-xs) var(--mantine-spacing-xs) 0;
-  background-color: var(--mantine-color-body);
 }
 
 .panel {
+  flex: 1;
+  min-height: 0;
+}
+
+.content {
   padding: var(--mantine-spacing-md);
+}
+
+/* Etichette dei tab piccole, come il resto del pannello. */
+.tab {
+  font-size: var(--mantine-font-size-xs);
+  padding: 6px var(--mantine-spacing-sm);
 }

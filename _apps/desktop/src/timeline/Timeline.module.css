@@ -1,0 +1,101 @@
+/* La cronologia occupa il fondo del canvas; aperta, la toolbar sale di altrettanto (--timeline-offset). */
+.panel {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: 2;
+  height: var(--timeline-height);
+  padding-inline: var(--mantine-spacing-md);
+  background-color: var(--mantine-color-body);
+  border-top: 1px solid var(--mantine-color-default-border);
+  transform: translateY(100%);
+  transition: transform 150ms ease;
+}
+
+.panel[data-opened] {
+  transform: none;
+}
+
+/* La linguetta sporge dal bordo di sotto, o da quello della cronologia aperta. */
+.notch {
+  position: absolute;
+  left: 50%;
+  bottom: var(--timeline-offset);
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: var(--timeline-notch);
+  padding-top: 2px;
+  translate: -50% 0;
+  color: var(--mantine-color-bright);
+  background-color: var(--mantine-color-body);
+  border: 1px solid var(--mantine-color-default-border);
+  border-bottom: 0;
+  border-radius: var(--mantine-radius-md) var(--mantine-radius-md) 0 0;
+  /* La stessa ombra della toolbar, così si stacca dal canvas come lei. */
+  box-shadow: var(--mantine-shadow-md);
+  transition: bottom 150ms ease;
+}
+
+.notch:hover {
+  background-color: var(--mantine-color-default-hover);
+}
+
+.time {
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.track {
+  position: relative;
+  flex: 1;
+  height: 100%;
+  min-width: 0;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.track:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: -2px;
+}
+
+/* Una linea per passo; quella del passo di ora è più alta e del colore primario, quelle annullate più chiare. */
+.step {
+  position: absolute;
+  top: 50%;
+  left: var(--step-left);
+  width: 1px;
+  height: 16px;
+  translate: -50% -50%;
+  background-color: var(--mantine-color-text);
+  pointer-events: none;
+}
+
+.step[data-undone] {
+  opacity: 0.3;
+}
+
+.step[data-current] {
+  width: 2px;
+  height: 28px;
+  background-color: var(--mantine-primary-color-filled);
+}
+
+/* Il passo sotto il puntatore: pieno, del colore più acceso del tema (bianco nello scuro). */
+.step[data-hovered] {
+  width: 2px;
+  height: 28px;
+  opacity: 1;
+  background-color: var(--mantine-color-bright);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel,
+  .notch {
+    transition: none;
+  }
+}

@@ -1,3 +1,4 @@
+import { ARROW_CURSOR, CROSS_CURSOR, EW_RESIZE_CURSOR, NESW_RESIZE_CURSOR, NS_RESIZE_CURSOR, NWSE_RESIZE_CURSOR, ROTATE_CURSOR } from "./cursors";
 import type { SceneNode } from "@csuite/document";
 import type { Camera } from "./camera";
 import { toWorld, type Point } from "./geometry";
@@ -50,16 +51,16 @@ export function handleAt(node: SceneNode, camera: Camera, screen: Point): Handle
 }
 
 export function cursorFor(handle: Handle | null): string {
-  if (!handle) return "default";
+  if (!handle) return ARROW_CURSOR;
   switch (handle.kind) {
     case "rotate":
-      return "grab";
+      return ROTATE_CURSOR;
     case "endpoint":
-      return "crosshair";
+      return CROSS_CURSOR;
     case "resize":
-      if (handle.hx === 0) return "ns-resize";
-      if (handle.hy === 0) return "ew-resize";
-      return handle.hx === handle.hy ? "nwse-resize" : "nesw-resize";
+      if (handle.hx === 0) return NS_RESIZE_CURSOR;
+      if (handle.hy === 0) return EW_RESIZE_CURSOR;
+      return handle.hx === handle.hy ? NWSE_RESIZE_CURSOR : NESW_RESIZE_CURSOR;
     default: {
       const exhaustive: never = handle;
       return exhaustive;

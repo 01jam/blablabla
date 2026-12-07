@@ -1,0 +1,41 @@
+.header {
+  padding: 0 0 var(--mantine-spacing-xs) var(--mantine-spacing-xs);
+}
+
+/* Le righe come quelle dei livelli: piena del colore primario la pagina aperta. */
+.row {
+  height: 28px;
+  padding-inline: var(--mantine-spacing-xs);
+  border-radius: var(--mantine-radius-sm);
+  cursor: pointer;
+}
+
+.row:hover {
+  background-color: var(--mantine-color-default-hover);
+}
+
+.row[data-selected] {
+  background-color: var(--mantine-primary-color-filled);
+  color: var(--mantine-primary-color-contrast);
+}
+
+.row[data-selected] .action {
+  color: inherit;
+}
+
+.icon {
+  flex: none;
+}
+
+.name {
+  flex: 1;
+}
+
+/* Il cestino compare solo passando sulla riga. */
+.action {
+  visibility: hidden;
+}
+
+.row:hover .action {
+  visibility: visible;
+}

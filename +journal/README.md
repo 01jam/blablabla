@@ -47,3 +47,4 @@ scritta una riga di codice.
 | [2026-12-07_100343_canvas.md](2026-12-07_100343_canvas.md) | canvas e file dei progetti | chiuso: Pixi in package, forme, testo, trasformazioni, `.csuite` |
 | [2026-12-07_105910_gruppi.md](2026-12-07_105910_gruppi.md) | gruppi e livelli (+ barra del titolo, dmg macOS) | chiuso: gruppi liberi/flex, pannelli, Menubar, build macOS |
 | [2026-12-07_131253_variabili.md](2026-12-07_131253_variabili.md) | variabili e preset (+ pannelli sganciabili, selezione multipla) | chiuso: variabili senza tipo, preset in cascata, collegamento dei campi |
+| [2026-12-07_154752_proprieta-css.md](2026-12-07_154752_proprieta-css.md) | proprietà CSS (+ pagine, cronologia e timeline, sessione, cursori, appunti) | chiuso: stile come CSS 1:1 a card, pagine, annulla/ripeti con timeline nel file, variabili col valore base |

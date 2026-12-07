@@ -1,6 +1,7 @@
 .card {
   position: absolute;
-  bottom: var(--mantine-spacing-lg);
+  /* Sopra la linguetta della cronologia, e sopra la cronologia quando è aperta. */
+  bottom: calc(var(--timeline-offset, 0px) + var(--timeline-notch, 0px) + var(--mantine-spacing-sm));
   left: 50%;
   transform: translateX(-50%);
   z-index: 1;
@@ -15,6 +16,8 @@
 .tool {
   position: relative;
   z-index: 1;
+  /* FloatingIndicator sottrae il bordo del bottone dalla posizione: col bordo trasparente di ActionIcon l'indicatore scivolerebbe di 1px in alto a sinistra. */
+  border: 0;
 }
 
 .indicator {
@@ -24,4 +27,14 @@
 
 .tool[data-active] {
   color: var(--mantine-primary-color-contrast);
+}
+
+.card {
+  transition: bottom 150ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card {
+    transition: none;
+  }
 }
