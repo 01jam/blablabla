@@ -1,0 +1,31 @@
+# Build dell'app per macOS (dmg universale Apple Silicon + Intel), da lanciare a
+# mano dalla tab Actions. Non firmato né notarizzato: firma ad-hoc soltanto.
+name: Build macOS
+
+on:
+  workflow_dispatch:
+
+jobs:
+  dmg:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - run: npm ci
+
+      - run: npx tauri build --target universal-apple-darwin --bundles dmg
+        working-directory: _apps/desktop
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: csuite-macos-dmg
+          path: _apps/desktop/src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
