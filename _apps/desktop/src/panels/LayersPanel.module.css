@@ -1,0 +1,49 @@
+.row {
+  height: 28px;
+  padding-inline-end: var(--mantine-spacing-xs);
+  border-radius: var(--mantine-radius-sm);
+}
+
+.row:hover {
+  background-color: var(--mantine-color-default-hover);
+}
+
+.row[data-selected] {
+  background-color: var(--mantine-primary-color-filled);
+  color: var(--mantine-primary-color-contrast);
+}
+
+.row[data-selected] .icon,
+.row[data-selected] .action {
+  color: inherit;
+}
+
+.row[data-dimmed] .name,
+.row[data-dimmed] .icon {
+  opacity: 0.45;
+}
+
+.spacer {
+  width: 18px;
+  flex: none;
+}
+
+.icon {
+  flex: none;
+  color: var(--mantine-color-dimmed);
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Occhio e lucchetto si vedono passando sulla riga, o sempre se attivi. */
+.action {
+  visibility: hidden;
+}
+
+.row:hover .action,
+.action[data-active] {
+  visibility: visible;
+}

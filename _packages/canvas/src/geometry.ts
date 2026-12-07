@@ -63,6 +63,10 @@ export function intersects(a: Rect, b: Rect): boolean {
 export function hitTest(node: SceneNode, p: Point, tolerance: number): boolean {
   const local = toLocal(node, p);
   switch (node.type) {
+    case "group":
+      // Un gruppo senza aspetto si prende solo dai figli.
+      if (!node.fill && !node.stroke) return false;
+      return local.x >= 0 && local.x <= node.width && local.y >= 0 && local.y <= node.height;
     case "rectangle":
     case "text":
       return (
@@ -87,12 +91,4 @@ export function hitTest(node: SceneNode, p: Point, tolerance: number): boolean {
       return exhaustive;
     }
   }
-}
-
-/** Il nodo più in alto sotto il punto. */
-export function topmostAt(nodes: SceneNode[], p: Point, tolerance: number): SceneNode | undefined {
-  for (let i = nodes.length - 1; i >= 0; i--) {
-    if (hitTest(nodes[i], p, tolerance)) return nodes[i];
-  }
-  return undefined;
 }

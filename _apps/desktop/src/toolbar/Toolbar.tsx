@@ -14,7 +14,7 @@ export function Toolbar({ value, onChange }: ToolbarProps) {
   const [controls, setControls] = useState<Partial<Record<Tool, HTMLButtonElement | null>>>({});
 
   return (
-    <Paper className={classes.card} shadow="md" radius="md" p={4} withBorder>
+    <Paper className={classes.card} shadow="md" p={4} withBorder>
       <div className={classes.tools} ref={setRoot}>
         {TOOLS.map(({ id, label, icon: Icon }) => (
           <Tooltip key={id} label={label}>
@@ -25,7 +25,8 @@ export function Toolbar({ value, onChange }: ToolbarProps) {
               }}
               className={classes.tool}
               variant="transparent"
-              color={value === id ? undefined : "gray"}
+              color="gray"
+              data-active={value === id || undefined}
               size="lg"
               aria-label={label}
               aria-pressed={value === id}
