@@ -40,7 +40,23 @@ fallire `dev`.
 Nessun backend. Ogni progetto è un file binario locale `.csuite`, aperto e salvato
 dall'app con i dialog di sistema — formato in [documento.md](documento.md).
 
+## Build macOS
+
+Tauri non compila per macOS da Linux: il dmg si fa su macOS.
+`.github/workflows/build-macos.yml` (avvio manuale dalla tab Actions, `macos-latest`)
+esegue `npm ci` e `npx tauri build --target universal-apple-darwin --bundles dmg`
+in `_apps/desktop`, e pubblica il dmg universale come artifact
+`csuite-macos-dmg`. Firma solo ad-hoc, nessuna notarizzazione: al primo avvio
+macOS chiede tasto destro → Apri (o `xattr -cr`). Il workflow deve stare sul
+branch di default per comparire fra quelli avviabili; si lancia su qualunque
+branch.
+
 ## Git
+
+Remote `origin`: `github.com/01jam/blablabla` (pubblico). Nei messaggi di commit
+nessuna riga `Co-Authored-By`.
 
 `.gitignore` di root esclude `node_modules`, `dist`, `.turbo`, le env locali
 (`/.env`, `/.env.local`, `/.env.prod`), `src-tauri/target/` e `/.claudecorner`.
+`.claude/skills/` (skill Mantine) e `.mcp.json` (server MCP di Mantine) sono
+versionati.

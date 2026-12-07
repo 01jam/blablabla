@@ -32,6 +32,7 @@ pratica arriva da fuori, si estrae e si scrive qui.
 | toccare il canvas Pixi (`_packages/canvas`) | — | [`+docs/canvas.md`](+docs/canvas.md) |
 | toccare il modello, lo store o il formato file (`_packages/document`) | — | [`+docs/documento.md`](+docs/documento.md) |
 | aggiungere una env                            | skill `hund-stack:env-and-database` | —                                   |
+| scrivere o modificare UI con Mantine         | skill `mantine-ui` (+ checker `scripts/check.mjs`) e le altre skill `mantine-*` in `.claude/skills/` | [`+docs/app-desktop.md`](+docs/app-desktop.md) |
 | scrivere o modificare codice TypeScript       | skill `hund-stack:code-style`       | —                                   |
 | capire struttura, workspace e comandi         | —                                   | [`+docs/architettura.md`](+docs/architettura.md) |
 | iniziare, riprendere o chiudere un lavoro   | ↓ sezione ciclo di vita             | [`+work/README.md`](+work/README.md) |

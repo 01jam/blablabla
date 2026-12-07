@@ -45,3 +45,4 @@ scritta una riga di codice.
 | ---- | ------- | ----- |
 | [2026-12-07_094450_bootstrap.md](2026-12-07_094450_bootstrap.md) | bootstrap di csuite | chiuso: monorepo, app Tauri + Mantine, toolbar |
 | [2026-12-07_100343_canvas.md](2026-12-07_100343_canvas.md) | canvas e file dei progetti | chiuso: Pixi in package, forme, testo, trasformazioni, `.csuite` |
+| [2026-12-07_105910_gruppi.md](2026-12-07_105910_gruppi.md) | gruppi e livelli (+ barra del titolo, dmg macOS) | chiuso: gruppi liberi/flex, pannelli, Menubar, build macOS |

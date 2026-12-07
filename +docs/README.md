@@ -33,7 +33,7 @@ copia-incolla, che divergerebbe in silenzio.
 
 | Pagina | Sottosistema | Ultimo consolidamento |
 | ------ | ------------ | --------------------- |
-| [architettura.md](architettura.md) | monorepo, workspace, comandi di root, persistenza | 2026-12-07 |
-| [app-desktop.md](app-desktop.md) | app Tauri: config, permessi, layout, scorciatoie, toolbar | 2026-12-07 |
-| [canvas.md](canvas.md) | package Pixi: editor, scena, overlay, interazione | 2026-12-07 |
-| [documento.md](documento.md) | modello, store, formato `.csuite` | 2026-12-07 |
+| [architettura.md](architettura.md) | monorepo, workspace, comandi, persistenza, build macOS, git | 2026-12-07 |
+| [app-desktop.md](app-desktop.md) | app Tauri: config, permessi, barra del titolo, pannelli, scorciatoie, toolbar | 2026-12-07 |
+| [canvas.md](canvas.md) | package Pixi: coordinate, scena, selezione, interazione | 2026-12-07 |
+| [documento.md](documento.md) | modello ad albero, layout, store, formato `.csuite` | 2026-12-07 |
